@@ -204,24 +204,70 @@ function swimSession(cfg,wk,date,kind,min){min=r5(min);
   ['Corps de séance',cont?blocks+' m continus à allure course, respiration tous les 3 temps, sorties de tête toutes les 6 coulées':Math.max(3,blocks/200)+' × 200 m, 20 s de récup',target(cfg,'swim',cont?3:2)],
   ['Retour au calme','200 m souple','']],cont?'Répétition générale : allure régulière et orientation, comme en eau libre.':'Construire l’endurance de nage, sans forcer.',cont);
 }
+/* ---- bike: every session is a list of timed blocks with a power range (share of FTP) and a cadence,
+   so the app can show exact watts, draw the profile and export it to a home trainer ---- */
+const RACEP={full:[.70,.75],half:[.77,.82],olympique:[.85,.90],sprint:[.90,.95]};
+const B=(min,lo,hi,cad,label)=>({s:Math.round(min*60),lo,hi,cad:cad||'',label});
+const sumMin=bl=>bl.reduce((a,b)=>a+b.s,0)/60;
+function bikeBlocks(cfg,wk,kind,min){
+ const ph=wk.ph,rp=RACEP[cfg.dist]||RACEP.full,bl=[];
+ const warm=q=>{bl.push(B(5,.45,.55,'85–90','Échauffement'),B(5,.55,.65,'90','Échauffement'));if(q){for(let i=0;i<3;i++){bl.push(B(1,.95,1.0,'100','Activation'),B(1,.5,.55,'90','Récup'))}}};
+ const cool=m=>bl.push(B(m||10,.45,.55,'85–90','Retour au calme'));
+ if(kind==='ftp'){warm(true);bl.push(B(5,.5,.6,'90','Récup'),B(5,1.05,1.1,'95','Ouverture'),B(5,.5,.55,'90','Récup'),B(20,1,1,'90–95','Test 20 min'));cool(10);return bl}
+ if(kind==='long'){
+  bl.push(B(5,.45,.55,'85–90','Échauffement'),B(10,.55,.65,'90','Échauffement'));
+  let rest=min-15-10;
+  const blocks=ph==='peak'?3:ph==='build'?2:0,bm=blocks?Math.min(45,Math.max(15,Math.round(rest*.18/5)*5)):0;
+  const endu=(m)=>{while(m>=5){const c=Math.min(m,30);bl.push(B(c,.65,.72,'85–95','Endurance'));m-=c;if(m>=5&&c===30){bl.push(B(3,.65,.72,'100–105','Cadence haute'));m-=3}}};
+  if(blocks){const gap=Math.max(10,Math.round((rest-blocks*bm)/(blocks+1)/5)*5);for(let i=0;i<blocks;i++){endu(gap);bl.push(B(bm,rp[0],rp[1],'85–90','Allure course'));}endu(Math.max(0,rest-blocks*(bm+gap)))}
+  else endu(rest);
+  cool(10);return bl}
+ if(kind==='q'){
+  warm(true);const core=Math.max(20,min-26-10);
+  if(ph==='base'){const n=Math.max(3,Math.min(6,Math.floor(core/12)));for(let i=0;i<n;i++){bl.push(B(8,.80,.85,'55–65','Force (gros braquet)'));if(i<n-1)bl.push(B(4,.55,.6,'90','Récup'))}}
+  else if(ph==='build'){const b=core>=70?20:core>=45?15:10,n=Math.max(2,Math.min(4,Math.floor((core+5)/(b+5))));for(let i=0;i<n;i++){bl.push(B(b,.88,.93,'85–95','Sweet spot'));if(i<n-1)bl.push(B(5,.55,.6,'90','Récup'))}}
+  else if(ph==='peak'){const b=Math.max(15,Math.min(45,Math.round((core-10)/2/5)*5));bl.push(B(b,rp[0],rp[1],'85–90','Allure course'),B(10,.55,.6,'90','Récup'),B(b,rp[0],rp[1],'85–90','Allure course'))}
+  else if(ph==='rec'){let m=core;bl.push(B(Math.max(10,m-8),.55,.65,'90','Souple'));for(let i=0;i<4;i++){bl.push(B(.5,1.1,1.2,'110','Vélocité'),B(1.5,.5,.55,'90','Récup'))}}
+  else{const n=wk.ph==='taper'&&min<=50?3:3,len=min<=50?3:6;for(let i=0;i<n;i++){bl.push(B(len,.95,1.0,'90–95','Seuil'));if(i<n-1)bl.push(B(len===3?3:4,.5,.55,'90','Récup'))}}
+  cool(10);return bl}
+ // endurance
+ bl.push(B(5,.45,.55,'85–90','Échauffement'));let m=min-10;
+ while(m>=5){const c=Math.min(m,20);bl.push(B(c,.62,.70,'85–95','Endurance'));m-=c;if(m>=5&&c===20){bl.push(B(3,.62,.70,'100–105','Cadence haute'));m-=3}}
+ cool(5);return bl}
+const watts=(cfg,lo,hi)=>{if(!(cfg.ftp>0))return lo===hi?Math.round(lo*100)+' % FTP':Math.round(lo*100)+'–'+Math.round(hi*100)+' % FTP';const a=Math.round(cfg.ftp*lo/5)*5,b=Math.round(cfg.ftp*hi/5)*5;return a===b?a+' W':a+'–'+b+' W'};
+const hrFor=(cfg,lo)=>{const z=lo<.56?1:lo<.76?2:lo<.88?3:lo<.95?'ss':lo<1.06?4:5;const t=Z[z];return cfg.lthr>0?'FC '+Math.round(cfg.lthr*t[2]*.97)+'–'+Math.round(cfg.lthr*t[3]*.97):cfg.fcmax>0?'FC '+Math.round(cfg.fcmax*t[4]*.97)+'–'+Math.round(cfg.fcmax*t[5]*.97):''};
+/* group identical consecutive pairs into "4 × (8 min … / 4 min …)" so the step list stays readable */
+function blocksToSteps(cfg,bl){
+ const steps=[],fmtB=(b,w)=>(b.s<60?b.s+' s':fmtMin(b.s/60))+(w?' à '+watts(cfg,b.lo,b.hi):'')+(b.cad?' · '+b.cad+' tr/min':''),tgt=b=>b.label==='Test 20 min'?'le plus fort possible mais régulier · effort 9/10':[watts(cfg,b.lo,b.hi),hrFor(cfg,b.lo)].filter(Boolean).join(' · ');
+ for(let i=0;i<bl.length;){
+  const a=bl[i],b=bl[i+1];let n=1;
+  if(b&&a.label!==b.label&&b.label==='Récup'){while(bl[i+2*n]&&bl[i+2*n].label===a.label&&bl[i+2*n].s===a.s&&bl[i+2*n].lo===a.lo&&bl[i+2*n+1]!==undefined&&bl[i+2*n+1].label===b.label)n++;
+   if(n>1){const tail=bl[i+2*n]&&bl[i+2*n].label===a.label&&bl[i+2*n].s===a.s?1:0;const reps=n+tail;
+    steps.push([a.label,reps+' × '+fmtB(a)+', récup '+fmtB(b,true),tgt(a)]);i+=2*n+tail;continue}}
+  if(a.label==='Échauffement'&&b&&b.label==='Échauffement'){steps.push(['Échauffement',fmtMin((a.s+b.s)/60)+' progressif : '+fmtMin(a.s/60)+' à '+watts(cfg,a.lo,a.hi)+', puis '+fmtMin(b.s/60)+' à '+watts(cfg,b.lo,b.hi)+' · '+b.cad+' tr/min',[watts(cfg,a.lo,b.hi),hrFor(cfg,a.lo)].filter(Boolean).join(' · ')]);i+=2;continue}
+  // a stretch of endurance with high-cadence bursts becomes one readable step
+  if(a.label==='Endurance'){let j=i,tot=0,cad=0,cs=0;while(bl[j]&&(bl[j].label==='Endurance'||bl[j].label==='Cadence haute')){tot+=bl[j].s;if(bl[j].label==='Cadence haute'){cad++;cs=bl[j]}j++}
+   if(cad){steps.push(['Endurance',fmtMin(tot/60)+' · '+a.cad+' tr/min, dont '+cad+' × 3 min à '+cs.cad+' tr/min à la même puissance',tgt(a)]);i=j;continue}}
+  let s=a.s,j=i+1;while(bl[j]&&bl[j].label===a.label&&bl[j].lo===a.lo&&bl[j].hi===a.hi&&bl[j].cad===a.cad){s+=bl[j].s;j++}
+  steps.push([a.label,fmtB({...a,s}),tgt(a)]);i=j}
+ return steps}
 function bikeSession(cfg,wk,date,kind,min){min=r5(min);
- const ph=wk.ph;
- if(kind==='long'){const s=[['Échauffement','15 min progressif',target(cfg,'bike',1)]];
-  const core=min-25;
-  if(ph==='peak'||ph==='build'){const k=ph==='peak'?3:2,b=Math.min(45,Math.round(core*.18/5)*5);s.push(['Corps de séance',fmtMin(core)+' en endurance, dont '+k+' × '+b+' min à allure course',target(cfg,'bike',2)+' · blocs : '+target(cfg,'bike',3)])}
-  else s.push(['Corps de séance',fmtMin(core)+' en endurance, cadence 85–95',target(cfg,'bike',2)]);
-  s.push(['Retour au calme','10 min souple','']);
-  if(ph!=='base'&&ph!=='rec')s.push(['Nutrition','Teste ta stratégie de course : 60–90 g de glucides par heure, boire à chaque quart d’heure','']);
-  return mk(cfg,wk,date,'bike','long',min,s,'La sortie clé : elle construit le moteur pour '+((DIST[cfg.dist]||DIST.full).bk)+' km.',true)}
- if(kind==='q'){const core=min-25;let main,z,why;
-  if(ph==='base'){const n=Math.max(3,Math.min(6,Math.round(core/12)));main=n+' × 8 min en force (cadence 60–70), 4 min de récup';z=3;why='Force-endurance : pousser plus gros sans s’épuiser.'}
-  else if(ph==='build'){const b=core>=70?20:15,n=Math.max(2,Math.min(4,Math.floor(core/(b+5))));main=n+' × '+b+' min sweet spot, 5 min de récup';z='ss';why='Le sweet spot élève ta puissance tenable sur des heures.'}
-  else if(ph==='peak'){const b=Math.min(45,Math.round(core*.4/5)*5);main='2 × '+b+' min à allure course, 10 min de récup';z=3;why='Caler l’allure exacte du jour J.'}
-  else if(ph==='rec'){main=fmtMin(core)+' souple, quelques accélérations de 30 s';z=2;why='Semaine plus légère : on assimile.'}
-  else{main='3 × 6 min au seuil, 4 min de récup';z=4;why='Garder du tonus sans fatigue.'}
-  return mk(cfg,wk,date,'bike','q',min,[['Échauffement','15 min progressif, 3 × 1 min vite',target(cfg,'bike',2)],['Corps de séance',main,target(cfg,'bike',z)],['Retour au calme','10 min souple','']],why,ph!=='rec')}
- return mk(cfg,wk,date,'bike','e',min,[['Séance',fmtMin(min)+' en endurance, home trainer possible, cadence 90',target(cfg,'bike',2)]],'Volume facile : il construit sans fatiguer.');
-}
+ const ph=wk.ph,test=kind==='q'&&!(cfg.ftp>0)&&wk.i===0,bl=bikeBlocks(cfg,wk,test?'ftp':kind,min),real=r5(sumMin(bl));
+ const steps=blocksToSteps(cfg,bl);
+ if(kind==='long'&&ph!=='base'&&ph!=='rec')steps.push(['Nutrition','60–90 g de glucides par heure, un bidon par heure : teste ta stratégie de course','']);
+ if(test)steps.push(['Ta FTP','Puissance moyenne des 20 min × 0,95 : note-la dans Profil, toutes tes séances passeront en watts','']);
+ const why=test?'Test de FTP : il cale toutes tes séances vélo en watts.':kind==='long'?'La sortie clé : elle construit le moteur pour '+((DIST[cfg.dist]||DIST.full).bk)+' km.':kind==='e'?'Volume facile : il construit sans fatiguer.'
+  :{base:'Force-endurance : pousser plus gros sans s’épuiser.',build:'Le sweet spot élève ta puissance tenable sur des heures.',peak:'Caler la puissance exacte du jour J.',rec:'Semaine plus légère : on assimile.',taper:'Garder du tonus sans fatigue.'}[ph]||'';
+ const s=mk(cfg,wk,date,'bike',test?'ftp':kind,real,steps,why,kind!=='e'&&ph!=='rec');s.bl=bl;if(test)s.t='Vélo · test de FTP';
+ if(s.id.endsWith('-ftp'))s.id=s.id.replace(/-ftp$/,'-q');return s}
+/* Zwift workout file: works in Zwift and other apps that read .zwo */
+function zwo(s){const x=t=>String(t).replace(/[<&"]/g,c=>({'<':'&lt;','&':'&amp;','"':'&quot;'}[c]));
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n <author>AS Coaching</author>\n <name>${x(s.t)} · ${x(s.date)}</name>\n <description>${x(s.why)}</description>\n <sportType>bike</sportType>\n <workout>\n`+
+  s.bl.map((b,i)=>{const p=((b.lo+b.hi)/2).toFixed(2),cad=parseInt(b.cad)||0,c=cad?` Cadence="${cad}"`:'';
+   if(i===0&&b.label==='Échauffement')return `  <Warmup Duration="${b.s}" PowerLow="${b.lo.toFixed(2)}" PowerHigh="${(bl1=>bl1)(s.bl[1]&&s.bl[1].label==='Échauffement'?s.bl[1].lo:b.hi).toFixed(2)}"/>`;
+   if(i===s.bl.length-1&&b.label==='Retour au calme')return `  <Cooldown Duration="${b.s}" PowerLow="${b.hi.toFixed(2)}" PowerHigh="${b.lo.toFixed(2)}"/>`;
+   return `  <SteadyState Duration="${b.s}" Power="${p}"${c}/>`}).join('\n')+`\n </workout>\n</workout_file>\n`}
+
 function runSession(cfg,wk,date,kind,min){min=r5(min);
  const ph=wk.ph;
  if(kind==='long'){const s=[['Échauffement','10 min très facile',target(cfg,'run',1)]];
@@ -286,7 +332,7 @@ function buildPlan(cfg,done={}){
 }
 const XPR={swim:4,bike:2.5,run:3.5,multi:3};
 const xpOf=(s,min,cfg)=>s.kind==='race'?((DIST[cfg&&cfg.dist]||DIST.full).xp):Math.min(1500,Math.round((min||s.min)*(XPR[s.sport]||3)));
-if(typeof module!=='undefined'&&module.exports)module.exports={DIST,HOURS,DAYS,PH,ZN,weeks,weekSessions,buildPlan,target,fmtMin,fmtPace,ds,pd,addD,monday,xpOf};
+if(typeof module!=='undefined'&&module.exports)module.exports={zwo,bikeBlocks,DIST,HOURS,DAYS,PH,ZN,weeks,weekSessions,buildPlan,target,fmtMin,fmtPace,ds,pd,addD,monday,xpOf};
 
 const SB_CONF={url:'https://tmjjmqetrmbevdljfhfh.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtamptcWV0cm1iZXZkbGpmaGZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MzEyNjUsImV4cCI6MjExMzEwNzI2NX0.aKVOQ64LNFpuu1j3VDqEXZkZm7SsH7IpUiVHHopY5FU'};
 const TABLE='as_multi_profils',LS='as_multi_v1';
@@ -342,9 +388,16 @@ const stTxt=s=>{const d=S.done[s.id];return d?(d.st==='ok'?`<span class="st ok">
 const sesCard=s=>{const d=S.done[s.id];
  if(s.kind==='race')return `<div class="card"><div class="ses"><div class="sic multi">${ic('multi')}</div><div class="m"><b>${esc(s.t)}</b><small>${esc((DIST[S.cfg.dist]||DIST.full).n)} · ${esc(fmtDay(s.date))}</small></div></div><p class="why">Tout est dans l’onglet Course : allures, ravitaillement, liste de matériel.</p><div class="rw">${d&&d.st==='ok'?`<span class="done">Finisher · +${d.xp} XP</span>`:`<button class="b1" data-fin="${s.id}">J’ai fini ma course</button>`}</div></div>`;
  return `<div class="card"><div class="ses"><div class="sic ${s.sport}">${ic(s.sport)}</div><div class="m"><b>${esc(s.t)}</b><small>${fmtMin(s.min)}${s.key?' · séance clé':''}</small></div></div>
+ ${s.bl?profile(s):''}${s.sport==='bike'&&!(S.cfg.ftp>0)?'<p class="note" style="margin-top:10px">Indique ta FTP dans Profil pour voir chaque bloc en watts.</p>':''}
  <ol class="steps">${s.steps.map(([a,b,c])=>`<li><b>${esc(a)}</b><span>${esc(b)}</span>${c?`<em>${esc(c)}</em>`:''}</li>`).join('')}</ol><p class="why">${esc(s.why)}</p>
  <div class="rw">${d?(d.st==='ok'?`<span class="done">✓ Fait · ${fmtMin(d.min)} · +${d.xp} XP</span><button class="b2" data-undo="${s.id}">Annuler</button>`:`<span class="done skip">Pas fait</span><button class="b2" data-undo="${s.id}">Annuler</button>`)
-  :`<button class="b1" data-ok="${s.id}">C’est fait</button><button class="b2" data-skip="${s.id}">Pas fait</button>`}</div></div>`};
+  :`<button class="b1" data-ok="${s.id}">C’est fait</button><button class="b2" data-skip="${s.id}">Pas fait</button>`}${s.bl?`<button class="b2" data-zwo="${s.id}">Home trainer (.zwo)</button>`:''}</div></div>`};
+/* power profile: width = time, height = share of FTP, colour = zone */
+const zc=p=>p<.56?'#b9bdc9':p<.76?'#0091c2':p<.88?'#1f9d55':p<.95?'#f2a900':p<1.06?'#ff6b2c':'#ff3b5c';
+const profile=s=>{const T=s.bl.reduce((a,b)=>a+b.s,0),W=600,H=90,top=1.25;let x=0;const bars=s.bl.map(b=>{const w=b.s/T*W,p=(b.lo+b.hi)/2,h=Math.max(4,Math.min(1,p/top)*H);const r=`<rect x="${x.toFixed(1)}" y="${(H-h).toFixed(1)}" width="${Math.max(.8,w-.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${b.label==='Allure course'?'#1f9d55':zc(p)}"/>`;x+=w;return r}).join('');
+ const ftpY=H-H/top,lab=S.cfg.ftp>0?'FTP '+S.cfg.ftp+' W':'FTP';
+ return `<svg viewBox="0 0 ${W} ${H+16}" style="width:100%;height:auto;margin-top:12px;display:block" role="img" aria-label="Profil de puissance de la séance, ${s.bl.length} blocs sur ${fmtMin(T/60)}"><line x1="0" x2="${W}" y1="${ftpY}" y2="${ftpY}" stroke="#5b6070" stroke-dasharray="4 4" stroke-width="1"/><text x="${W}" y="${ftpY-4}" text-anchor="end" font-size="11" fill="#5b6070">${lab}</text>${bars}<text x="0" y="${H+14}" font-size="11" fill="#5b6070">0</text><text x="${W}" y="${H+14}" text-anchor="end" font-size="11" fill="#5b6070">${fmtMin(T/60)}</text></svg>`};
+const dlZwo=s=>{const b=new Blob([zwo(s)],{type:'application/xml'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=('AS-Multi-'+s.date+'-'+s.t.replace(/[^A-Za-z0-9À-ÿ]+/g,'-')).replace(/-+$/,'')+'.zwo';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Fichier .zwo prêt : importe-le dans ton appli de home trainer')};
 const mini=s=>`<button class="mini" data-open="${s.id}"><span class="sic ${s.sport}">${ic(s.sport,17)}</span><span class="m"><b>${esc(s.t)}</b><small>${esc(shortDay(s.date))}${s.min?' · '+fmtMin(s.min):''}</small></span>${stTxt(s)}</button>`;
 const bossCard=()=>{const b=boss();return `<div class="card boss"><div class="row"><div class="nm">Boss de la semaine · ${esc(b.name)}</div><div style="font-size:13px;color:var(--mut);white-space:nowrap">${b.hp?b.hp+' / '+b.max+' PV':'Vaincu !'}</div></div><div class="bossbar" role="img" aria-label="${b.hp} points de vie sur ${b.max}"><i style="width:${Math.round(100*b.hp/b.max)}%"></i></div><div class="note">Chaque séance, dans n’importe quelle appli AS, lui fait perdre des PV.</div></div>`};
 const loginBanner=()=>sb&&!USER?`<div class="banner"><span>Connecte-toi sur le portail pour sauvegarder ton plan et partager ton XP.</span><a href="../">Se connecter</a></div>`:'';
@@ -386,7 +439,7 @@ function vSet(){const c=S.cfg;
  <li>${[c.ftp>0?'FTP '+c.ftp+' W':'',c.lthr>0?'FC seuil '+c.lthr:c.fcmax>0?'FC max '+c.fcmax:'',c.runThr>0?'seuil course '+fmtPace(c.runThr)+' /km':'',c.css>0?'CSS '+fmtPace(c.css)+' /100 m':''].filter(Boolean).join(' · ')||'Intensités au ressenti'}</li></ul>
  <div class="rw"><button class="b1" id="edit">Modifier mes réponses</button></div><p class="note">Modifier tes réponses recalcule tout le plan. Les séances déjà faites restent comptées.</p></div>
  <div class="card"><h3 style="font-size:17px">Compte</h3><p style="margin:6px 0 0;font-size:14px;color:var(--mut)">${USER?'Connecté : '+esc(USER.email)+(SYNC==='ok'?' · plan sauvegardé en ligne':SYNC==='err'?' · sauvegarde en attente':''):'Non connecté : ton plan reste sur cet appareil.'}</p><div class="rw">${USER?'<a class="b2" href="../" style="display:inline-grid;place-items:center;text-decoration:none">Ouvrir AS Coaching</a>':'<a class="b1" href="../" style="display:inline-grid;place-items:center;text-decoration:none;color:#fff">Se connecter</a>'}</div></div>
- <p style="text-align:center;font-size:12px;color:var(--mut)">AS Multi · version 2026.12.20</p>`}
+ <p style="text-align:center;font-size:12px;color:var(--mut)">AS Multi · version 2026.12.20 b · vélo en watts</p>`}
 
 /* ---------- questionnaire ---------- */
 function vAsk(c){c=c||{};const D0=c.dist||'full',H0=c.hours||'8-10',sw=+c.swims||2,lb=c.longBike??6,lr=c.longRun??0;
@@ -400,7 +453,7 @@ function vAsk(c){c=c||{};const D0=c.dist||'full',H0=c.hours||'8-10',sw=+c.swims|
  <fieldset style="margin-top:12px"><legend>Tes jours longs</legend><div class="fl"><label class="f">Sortie vélo longue${dsel('lb',lb)}</label><label class="f">Course longue${dsel('lr',lr)}</label></div></fieldset>
  <fieldset style="margin-top:12px"><legend>Séances de natation par semaine</legend><div class="opts">${[1,2,3].map(n=>opt('swims',n,n+' séance'+(n>1?'s':''),'',sw===n)).join('')}</div></fieldset></div>
  <div class="card"><fieldset><legend>3. Tes repères</legend><p class="hint">Tous facultatifs. Sans repère, les séances se règlent au ressenti (effort sur 10).</p>
- <div class="fl"><label class="f">FTP vélo (W)<input id="ftp" type="number" inputmode="numeric" min="80" max="500" value="${c.ftp||''}" placeholder="250"><small>Puissance tenable 1 h</small></label>
+ <div class="fl"><label class="f">FTP vélo (W)<input id="ftp" type="number" inputmode="numeric" min="80" max="500" value="${c.ftp||''}" placeholder="250"><small>Puissance tenable 1 h. Sans FTP, ta 1re séance vélo sera un test.</small></label>
  <label class="f">FC au seuil<input id="lthr" type="number" inputmode="numeric" min="110" max="210" value="${c.lthr||''}" placeholder="165"><small>Ou laisse vide et donne ta FC max</small></label>
  <label class="f">FC max<input id="fcmax" type="number" inputmode="numeric" min="140" max="225" value="${c.fcmax||''}" placeholder="185"></label>
  <label class="f">Allure seuil course<input id="rthr" inputmode="numeric" value="${mmss(c.runThr)}" placeholder="4:45"><small>min:s par km, ≈ ton allure sur 10 km</small></label>
@@ -450,6 +503,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.v){VIEW=t.dataset.v;render();scrollTo(0,0);return}
  if(t.dataset.wk!==undefined){const p=$('wk'+t.dataset.wk),o=p.hidden;p.hidden=!o;t.setAttribute('aria-expanded',String(o));return}
  if(t.dataset.open){openS(findS(t.dataset.open));return}
+ if(t.dataset.zwo){dlZwo(findS(t.dataset.zwo));return}
  const id=t.dataset.ok||t.dataset.skip||t.dataset.undo||t.dataset.fin;if(!id)return;const s=findS(id);if(!s)return;
  if($('dlg').open)$('dlg').close();
  if(t.dataset.ok)askDone(s);else if(t.dataset.fin)askFinish(s);else if(t.dataset.skip){S.done[id]={st:'skip',at:Date.now()};save();render();toast('Noté. Pas de rattrapage : on reprend le fil.')}else{delete S.done[id];save();render()}});
