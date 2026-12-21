@@ -268,23 +268,43 @@ function zwo(s){const x=t=>String(t).replace(/[<&"]/g,c=>({'<':'&lt;','&':'&amp;
    if(i===s.bl.length-1&&b.label==='Retour au calme')return `  <Cooldown Duration="${b.s}" PowerLow="${b.hi.toFixed(2)}" PowerHigh="${b.lo.toFixed(2)}"/>`;
    return `  <SteadyState Duration="${b.s}" Power="${p}"${c}/>`}).join('\n')+`\n </workout>\n</workout_file>\n`}
 
+/* ---- run: segments in the same zones as AS Run (share of VMA), so both apps show the same session and the same paces.
+   VMA comes from AS Run when the athlete has it, else from the threshold pace given here (threshold ≈ 87.5 % VMA). ---- */
+const RZ={z1:[.60,.66,'Récupération'],z2:[.66,.75,'Endurance'],z3:[.75,.82,'Allure spécifique'],z4:[.85,.90,'Seuil'],z5:[.95,1.02,'VMA']};
+const RZHR={z1:[.68,.80,.55,.65],z2:[.81,.89,.65,.78],z3:[.90,.93,.78,.85],z4:[.95,1.0,.86,.92],z5:[1.0,1.06,.92,.97]};
+const vmaOf=cfg=>cfg.vma>0?cfg.vma:cfg.runThr>0?3600/cfg.runThr/.875:0;
+const runTarget=(cfg,z)=>{const v=vmaOf(cfg),out=[];
+ if(v)out.push(fmtPace(3600/(v*RZ[z][1]))+'–'+fmtPace(3600/(v*RZ[z][0]))+' /km');
+ const h=RZHR[z];if(cfg.lthr>0)out.push('FC '+Math.round(cfg.lthr*h[0])+'–'+Math.round(cfg.lthr*h[1]));else if(cfg.fcmax>0)out.push('FC '+Math.round(cfg.fcmax*h[2])+'–'+Math.round(cfg.fcmax*h[3]));
+ if(!out.length)out.push('effort '+{z1:'2',z2:'3-4',z3:'5-6',z4:'7-8',z5:'9'}[z]+'/10');return out.join(' · ')};
+/* AS Run session type for each AS Multi run session */
+const RUNTYPE=(kind,ph)=>kind==='long'?'long':kind==='e'?'ef':kind==='brick'?'brick':{base:'cotes',build:'seuil',peak:'spec',rec:'ef',taper:'rappel'}[ph]||'ef';
+const RACEZ={full:'z2',half:'z3',olympique:'z4',sprint:'z4'};
+function runSegs(kind,ph,min,dist){const rz=RACEZ[dist]||'z3';const s=[],add=(l,m,z,e)=>s.push({l,s:Math.round(m*60),z,e:!!e}),rep=(n,on,zo,off,lo)=>{for(let i=1;i<=n;i++){add(lo+' '+i+'/'+n,on,zo,1);if(i<n&&off)add('Récupération',off,'z1')}};
+ if(kind==='long'){add('Mise en route',10,'z1');if(ph==='peak'){add('Endurance',min-30,'z2');add('Fin à allure course',20,rz,1)}else add('Endurance',min-10,'z2');return s}
+ if(kind==='e'){add('Mise en route',10,'z1');add('Endurance',Math.max(5,min-15),'z2');add('Retour au calme',5,'z1');return s}
+ if(kind==='brick'){add('Enchaînement : dès la descente du vélo',min,rz,1);return s}
+ const core=Math.max(15,min-25);add('Échauffement',15,'z2');
+ if(ph==='base')rep(Math.max(6,Math.min(10,Math.round(core/2))),.75,'z5',1.25,'Côte');
+ else if(ph==='build')rep(Math.max(3,Math.min(5,Math.floor((core+2)/10))),8,'z4',2,'Bloc seuil');
+ else if(ph==='peak'){const b=Math.max(10,Math.min(20,Math.round((core-6)/3/5)*5));rep(3,b,rz==='z2'?'z3':rz,3,'Bloc allure course')}
+ else if(ph==='rec'){s.pop();add('Endurance',Math.max(10,min-14),'z2');rep(6,1/3,'z5',1,'Ligne droite');return s}
+ else rep(4,3,'z4',2,'Rappel seuil');
+ add('Retour au calme',10,'z1');return s}
+function segSteps(cfg,sg){const steps=[];
+ for(let i=0;i<sg.length;){const a=sg[i];
+  if(a.e&&/\d+\/\d+$/.test(a.l)){const base=a.l.replace(/ \d+\/\d+$/,'');let n=0,j=i,rec=null;while(sg[j]&&sg[j].l.startsWith(base+' ')){n++;j++;if(sg[j]&&sg[j].l==='Récupération'){rec=sg[j];j++}}
+   const dur=a.s<60?a.s+' s':fmtMin(a.s/60);steps.push([base,n+' × '+dur+(rec?', récup '+(rec.s<60?rec.s+' s':fmtMin(rec.s/60))+' en trottinant':''),runTarget(cfg,a.z)]);i=j;continue}
+  steps.push([a.l,fmtMin(a.s/60)+' · '+(a.e&&/allure course|Enchaînement/i.test(a.l)?'allure course':RZ[a.z][2].toLowerCase()),runTarget(cfg,a.z)]);i++}
+ return steps}
+const RUNWHY={long:'La sortie longue construit l’endurance du marathon final.',ef:'Footing facile : du volume sans casse.',brick:'L’enchaînement apprend aux jambes à courir après le vélo.',cotes:'Côtes : force et foulée, avec peu de traumatisme.',seuil:'Le seuil repousse le moment où les jambes brûlent.',spec:'Mémoriser l’allure de course.',rappel:'Rester vif sans fatigue.'};
 function runSession(cfg,wk,date,kind,min){min=r5(min);
- const ph=wk.ph;
- if(kind==='long'){const s=[['Échauffement','10 min très facile',target(cfg,'run',1)]];
-  if(ph==='peak')s.push(['Corps de séance',fmtMin(min-30)+' en endurance, puis 20 min à allure course',target(cfg,'run',2)+' · fin : '+target(cfg,'run',3)]);
-  else s.push(['Corps de séance',fmtMin(min-10)+' en endurance, terrain plat ou vallonné',target(cfg,'run',2)]);
-  if(ph!=='base'&&ph!=='rec')s.push(['Nutrition','Gel ou boisson toutes les 30–40 min, comme le jour J','']);
-  return mk(cfg,wk,date,'run','long',min,s,'La sortie longue construit l’endurance du marathon final.',true)}
- if(kind==='q'){const core=min-25;let main,z,why;
-  if(ph==='base'){main=Math.max(6,Math.min(10,Math.round(core/3)))+' × 45 s en côte, retour en trottinant';z=5;why='Côtes : force et foulée, avec peu de traumatisme.'}
-  else if(ph==='build'){const n=Math.max(3,Math.min(5,Math.floor(core/10)));main=n+' × 8 min au seuil, 2 min de récup';z=4;why='Le seuil repousse le moment où les jambes brûlent.'}
-  else if(ph==='peak'){main='3 × '+Math.max(10,Math.min(20,Math.round(core/3.5/5)*5))+' min à allure course, 3 min de récup';z=3;why='Mémoriser l’allure du marathon de l’Ironman.'}
-  else if(ph==='rec'){main=fmtMin(core)+' facile, 6 lignes droites de 20 s';z=2;why='On récupère en gardant de la vivacité.'}
-  else{main='4 × 3 min au seuil, 2 min de récup';z=4;why='Rester vif sans fatigue.'}
-  return mk(cfg,wk,date,'run','q',min,[['Échauffement','15 min facile + 4 accélérations',target(cfg,'run',2)],['Corps de séance',main,target(cfg,'run',z)],['Retour au calme','10 min très facile','']],why,ph!=='rec')}
- if(kind==='brick')return mk(cfg,wk,date,'run','brick',min,[['Enchaînement','Dès la descente du vélo : '+fmtMin(min)+' à allure course, transition rapide',target(cfg,'run',3)]],'L’enchaînement apprend aux jambes à courir après le vélo.',true);
- return mk(cfg,wk,date,'run','e',min,[['Séance',fmtMin(min)+' en endurance facile, sur terrain souple si possible',target(cfg,'run',2)]],'Footing facile : du volume sans casse.');
-}
+ const ph=wk.ph,sg=runSegs(kind,ph,min,cfg.dist),t=RUNTYPE(kind,ph),real=r5(sg.reduce((a,x)=>a+x.s,0)/60),steps=segSteps(cfg,sg);
+ if(kind==='long'&&ph!=='base'&&ph!=='rec')steps.push(['Nutrition','Gel ou boisson toutes les 30–40 min, comme le jour J','']);
+ if(kind==='brick')steps.push(['Transition','Chaussures prêtes, départ en moins de 2 min','']);
+ const why=kind==='q'&&ph==='rec'?'On récupère en gardant de la vivacité.':RUNWHY[t]||'';
+ const s=mk(cfg,wk,date,'run',kind,real,steps,why,kind!=='e'&&!(kind==='q'&&ph==='rec'));s.sg=sg;s.rt=t;return s}
+
 function weekSessions(cfg,wk){
  const D=DIST[cfg.dist]||DIST.full,M=wk.h*60,swims=Math.max(1,Math.min(3,+cfg.swims||2));
  const lb=+cfg.longBike,lr=+cfg.longRun,list=[];
@@ -332,7 +352,7 @@ function buildPlan(cfg,done={}){
 }
 const XPR={swim:4,bike:2.5,run:3.5,multi:3};
 const xpOf=(s,min,cfg)=>s.kind==='race'?((DIST[cfg&&cfg.dist]||DIST.full).xp):Math.min(1500,Math.round((min||s.min)*(XPR[s.sport]||3)));
-if(typeof module!=='undefined'&&module.exports)module.exports={zwo,bikeBlocks,DIST,HOURS,DAYS,PH,ZN,weeks,weekSessions,buildPlan,target,fmtMin,fmtPace,ds,pd,addD,monday,xpOf};
+if(typeof module!=='undefined'&&module.exports)module.exports={RZ,RUNTYPE,vmaOf,zwo,bikeBlocks,DIST,HOURS,DAYS,PH,ZN,weeks,weekSessions,buildPlan,target,fmtMin,fmtPace,ds,pd,addD,monday,xpOf};
 
 const SB_CONF={url:'https://tmjjmqetrmbevdljfhfh.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRtamptcWV0cm1iZXZkbGpmaGZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MzEyNjUsImV4cCI6MjExMzEwNzI2NX0.aKVOQ64LNFpuu1j3VDqEXZkZm7SsH7IpUiVHHopY5FU'};
 const TABLE='as_multi_profils',LS='as_multi_v1';
@@ -351,20 +371,23 @@ const PHC={base:'#8fd0ea',build:'#ffb37f',peak:'#ff3b5c',rec:'#d9dce4',taper:'#0
 const SPN={swim:'Natation',bike:'Vélo',run:'Course',multi:'Course'};
 
 /* ---------- state ---------- */
-const blank=()=>({v:1,cfg:null,done:{},upd:0});
+const blank=()=>({v:1,cfg:null,done:{},upd:0,runVma:0});
+/* run paces come from the VMA set in AS Run when there is one, so both apps show the same paces */
+const planCfg=()=>({...S.cfg,vma:S.runVma||0});
 let S=blank(),sb=null,USER=null,EXT=[],PLAN=[],VIEW='today',SYNC='',lastPush='';
 try{sb=window.supabase.createClient(SB_CONF.url,SB_CONF.key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'qdf-auth'}})}catch(e){}
 const key=()=>LS+(USER?'_'+USER.id:'');
 const loadLocal=()=>{try{const j=JSON.parse(localStorage.getItem(key())||'null');if(j&&j.v)S=Object.assign(blank(),j)}catch(e){}};
 let pT=null;
-const save=()=>{S.upd=Date.now();try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}PLAN=S.cfg?buildPlan(S.cfg,S.done):[];clearTimeout(pT);pT=setTimeout(push,900)};
+const save=()=>{S.upd=Date.now();try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];clearTimeout(pT);pT=setTimeout(push,900)};
 const merge=(a,b)=>{const o=(a.upd||0)>=(b.upd||0)?a:b,x=o===a?b:a,done={...x.done};Object.entries(o.done||{}).forEach(([k,v])=>{if(!done[k]||(v.at||0)>=(done[k].at||0))done[k]=v});return{...o,done}};
-async function pull(){if(!sb||!USER)return;try{const{data,error}=await sb.from(TABLE).select('data').eq('user_id',USER.id).maybeSingle();if(error)throw error;
- if(data&&data.data&&data.data.v){S=merge(S,data.data);try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}}SYNC='ok';PLAN=S.cfg?buildPlan(S.cfg,S.done):[];await asEvents();render();if(!data&&S.cfg)push()}catch(e){SYNC='err';render()}}
+async function pull(){if(!sb||!USER)return;try{const[{data,error},pr]=await Promise.all([sb.from(TABLE).select('data').eq('user_id',USER.id).maybeSingle(),sb.from('profiles').select('cfg').eq('id',USER.id).maybeSingle()]);if(error)throw error;
+ const rv=pr&&pr.data&&pr.data.cfg&&+pr.data.cfg.vma||0;
+ if(data&&data.data&&data.data.v)S=merge(S,data.data);if(rv)S.runVma=rv;try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}SYNC='ok';PLAN=S.cfg?buildPlan(planCfg(),S.done):[];await asEvents();render();if(!data&&S.cfg)push()}catch(e){SYNC='err';render()}}
 async function push(){if(!sb||!USER)return;const j=JSON.stringify(S);if(j===lastPush)return;try{const{error}=await sb.from(TABLE).upsert({user_id:USER.id,data:S,updated_at:new Date().toISOString()});if(error)throw error;lastPush=j;SYNC='ok';await asEvents();render()}catch(e){SYNC='err'}}
 /* shared XP: one as_events row per completed session (app "multi"); everything else feeds the AS level and boss */
 const allSessions=()=>PLAN.flatMap(w=>w.s);
-const ownEvents=()=>{const by=Object.fromEntries(allSessions().map(s=>[s.id,s]));return Object.entries(S.done||{}).filter(([k,v])=>v.st==='ok').map(([k,v])=>({app:'multi',id:k,day:k.slice(0,10),xp:Math.max(0,Math.round(v.xp||0)),label:(by[k]&&by[k].t||'Séance AS Multi').slice(0,60)}))};
+const ownEvents=()=>{const by=Object.fromEntries(allSessions().map(s=>[s.id,s]));return Object.entries(S.done||{}).filter(([k,v])=>v.st==='ok'&&v.via!=='run'&&(v.xp||0)>0).map(([k,v])=>({app:'multi',id:k,day:k.slice(0,10),xp:Math.max(0,Math.round(v.xp||0)),label:(by[k]&&by[k].t||'Séance AS Multi').slice(0,60)}))};
 async function asEvents(){if(!sb||!USER)return;try{const own=ownEvents(),now=new Date().toISOString();
  if(own.length){const{error}=await sb.from('as_events').upsert(own.map(e=>({...e,user_id:USER.id,updated_at:now})));if(error)throw error}
  const{data,error}=await sb.from('as_events').select('app,id,day,xp,label').eq('user_id',USER.id);if(error)throw error;
@@ -384,14 +407,14 @@ const ring=(lv,size)=>{const by={};allEv().forEach(e=>by[e.app]=(by[e.app]||0)+(
 const wkOf=d=>PLAN.find(w=>d>=w.m&&d<=addD(w.m,6));
 const fmtDay=d=>pd(d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 const shortDay=d=>pd(d).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
-const stTxt=s=>{const d=S.done[s.id];return d?(d.st==='ok'?`<span class="st ok">Fait · +${d.xp} XP</span>`:'<span class="st no">Pas fait</span>'):''};
+const stTxt=s=>{const d=S.done[s.id];return d?(d.st==='ok'?(d.via==='run'?'<span class="st ok">Fait · AS Run</span>':`<span class="st ok">Fait · +${d.xp} XP</span>`):'<span class="st no">Pas fait</span>'):''};
 const sesCard=s=>{const d=S.done[s.id];
  if(s.kind==='race')return `<div class="card"><div class="ses"><div class="sic multi">${ic('multi')}</div><div class="m"><b>${esc(s.t)}</b><small>${esc((DIST[S.cfg.dist]||DIST.full).n)} · ${esc(fmtDay(s.date))}</small></div></div><p class="why">Tout est dans l’onglet Course : allures, ravitaillement, liste de matériel.</p><div class="rw">${d&&d.st==='ok'?`<span class="done">Finisher · +${d.xp} XP</span>`:`<button class="b1" data-fin="${s.id}">J’ai fini ma course</button>`}</div></div>`;
  return `<div class="card"><div class="ses"><div class="sic ${s.sport}">${ic(s.sport)}</div><div class="m"><b>${esc(s.t)}</b><small>${fmtMin(s.min)}${s.key?' · séance clé':''}</small></div></div>
  ${s.bl?profile(s):''}${s.sport==='bike'&&!(S.cfg.ftp>0)?'<p class="note" style="margin-top:10px">Indique ta FTP dans Profil pour voir chaque bloc en watts.</p>':''}
  <ol class="steps">${s.steps.map(([a,b,c])=>`<li><b>${esc(a)}</b><span>${esc(b)}</span>${c?`<em>${esc(c)}</em>`:''}</li>`).join('')}</ol><p class="why">${esc(s.why)}</p>
- <div class="rw">${d?(d.st==='ok'?`<span class="done">✓ Fait · ${fmtMin(d.min)} · +${d.xp} XP</span><button class="b2" data-undo="${s.id}">Annuler</button>`:`<span class="done skip">Pas fait</span><button class="b2" data-undo="${s.id}">Annuler</button>`)
-  :`<button class="b1" data-ok="${s.id}">C’est fait</button><button class="b2" data-skip="${s.id}">Pas fait</button>`}${s.bl?`<button class="b2" data-zwo="${s.id}">Home trainer (.zwo)</button>`:''}</div></div>`};
+ <div class="rw">${d?(d.st==='ok'?(d.via==='run'?`<span class="done">✓ Fait dans AS Run · ${fmtMin(d.min)} · XP comptée dans AS Run</span>`:`<span class="done">✓ Fait · ${fmtMin(d.min)} · +${d.xp} XP</span><button class="b2" data-undo="${s.id}">Annuler</button>`):`<span class="done skip">Pas fait</span><button class="b2" data-undo="${s.id}">Annuler</button>`)
+  :(s.sport==='run'&&S.cfg.linkRun!==false?`<a class="b1" href="../as-run/" style="display:inline-grid;place-items:center;text-decoration:none">Faire dans AS Run</a><button class="b2" data-ok="${s.id}">Déjà faite</button>`:`<button class="b1" data-ok="${s.id}">C’est fait</button>`)+`<button class="b2" data-skip="${s.id}">Pas fait</button>`}${s.bl?`<button class="b2" data-zwo="${s.id}">Home trainer (.zwo)</button>`:''}</div></div>`};
 /* power profile: width = time, height = share of FTP, colour = zone */
 const zc=p=>p<.56?'#b9bdc9':p<.76?'#0091c2':p<.88?'#1f9d55':p<.95?'#f2a900':p<1.06?'#ff6b2c':'#ff3b5c';
 const profile=s=>{const T=s.bl.reduce((a,b)=>a+b.s,0),W=600,H=90,top=1.25;let x=0;const bars=s.bl.map(b=>{const w=b.s/T*W,p=(b.lo+b.hi)/2,h=Math.max(4,Math.min(1,p/top)*H);const r=`<rect x="${x.toFixed(1)}" y="${(H-h).toFixed(1)}" width="${Math.max(.8,w-.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${b.label==='Allure course'?'#1f9d55':zc(p)}"/>`;x+=w;return r}).join('');
@@ -421,14 +444,14 @@ function vPlan(){const t=today();
 function vRace(){const c=S.cfg,D=DIST[c.dist]||DIST.full,t=today(),j=Math.round((pd(c.raceDate)-pd(t))/864e5);
  const bikeZ=c.dist==='full'?[.68,.75]:c.dist==='half'?[.75,.82]:c.dist==='olympique'?[.85,.92]:[.9,.98];
  const g=c.goal||{},gs=['swim','bike','run'].map(k=>g[k]||'');
- const runP=c.runThr>0?(c.dist==='full'?[1.18,1.25]:c.dist==='half'?[1.08,1.13]:[1.0,1.04]):null;
+ const v=vmaOf(planCfg()),rz={full:[.68,.74],half:[.76,.81],olympique:[.84,.88],sprint:[.86,.90]}[c.dist]||[.7,.75],runP=v?[3600/(v*rz[1]),3600/(v*rz[0])]:null;
  return `<div class="card" style="background:var(--ink);color:#fff"><div style="font-size:14px;color:#b9bdc9">${esc(fmtDay(c.raceDate))}</div><h2 style="font-size:24px;margin-top:2px">${esc(c.raceName||'Ma course')}</h2>
  <div style="display:flex;align-items:baseline;gap:10px;margin-top:10px"><span class="big">${j>0?'J-'+j:j===0?'C’est aujourd’hui':'Terminé'}</span></div>
  <div class="grid3"><div style="background:var(--sw)"><span>Natation</span><b>${D.sw>=1000?(D.sw/1000).toLocaleString('fr-FR')+' km':D.sw+' m'}</b><span>${esc(gs[0]?'objectif '+gs[0]:'')}</span></div><div style="background:var(--bk)"><span>Vélo</span><b>${D.bk} km</b><span>${esc(gs[1]?'objectif '+gs[1]:'')}</span></div><div style="background:var(--rn)"><span>Course</span><b>${String(D.rn).replace('.',',')} km</b><span>${esc(gs[2]?'objectif '+gs[2]:'')}</span></div></div></div>
  <div class="card"><h3 style="font-size:17px">Ton allure du jour J</h3><ol class="steps">
  <li><b>Natation</b><span>Pars sans te griller : 200 m calmes pour trouver ta place, puis allure régulière.</span><em>${esc(c.css>0?fmtPace(c.css+6)+'–'+fmtPace(c.css+10)+' /100 m · effort 5/10':'effort 5/10, respiration régulière')}</em></li>
  <li><b>Vélo</b><span>La règle d’or : finir le vélo en sachant que tu peux courir. Pas d’à-coups dans les bosses.</span><em>${esc(c.ftp>0?Math.round(c.ftp*bikeZ[0])+'–'+Math.round(c.ftp*bikeZ[1])+' W ('+Math.round(bikeZ[0]*100)+'–'+Math.round(bikeZ[1]*100)+' % FTP)':Math.round(bikeZ[0]*100)+'–'+Math.round(bikeZ[1]*100)+' % de ta FTP')}${c.lthr>0?' · FC sous '+Math.round(c.lthr*(c.dist==='full'?.85:.9)):''}</em></li>
- <li><b>Course</b><span>Les 10 premiers kilomètres te semblent faciles : c’est normal, tiens l’allure.</span><em>${esc(runP?fmtPace(c.runThr*runP[0])+'–'+fmtPace(c.runThr*runP[1])+' /km':'effort 6/10 au début, puis tiens')}${c.lthr>0?' · FC sous '+Math.round(c.lthr*(c.dist==='full'?.9:.95)):''}</em></li></ol></div>
+ <li><b>Course</b><span>Les 10 premiers kilomètres te semblent faciles : c’est normal, tiens l’allure.</span><em>${esc(runP?fmtPace(runP[0])+'–'+fmtPace(runP[1])+' /km':'effort 6/10 au début, puis tiens')}${c.lthr>0?' · FC sous '+Math.round(c.lthr*(c.dist==='full'?.9:.95)):''}</em></li></ol></div>
  <div class="card"><h3 style="font-size:17px">Ravitaillement</h3><ul class="tips">${c.dist==='full'||c.dist==='half'?'<li>Vélo : 60 à 90 g de glucides par heure, à tester à chaque sortie longue.</li><li>Boire 500 à 750 ml par heure selon la chaleur, avec du sel.</li><li>Course : un gel ou une boisson à chaque ravitaillement, sans sauter les premiers.</li>':'<li>Un gel ou une boisson sur le vélo suffit.</li><li>Petit-déjeuner 3 h avant le départ.</li>'}<li>Rien de nouveau le jour J : tout se teste à l’entraînement.</li></ul><p class="note">AS Fuel arrive bientôt pour personnaliser tout ça.</p></div>
  <div class="card"><h3 style="font-size:17px">Liste du matériel</h3><ul class="tips"><li>Natation : combinaison, 2 bonnets, lunettes (et une paire de rechange), anti-frottements.</li><li>Vélo : casque, chaussures, bidons, ravitaillement, porte-dossard, chambre à air et pompe.</li><li>Course : chaussures, casquette, ceinture porte-gels.</li><li>Veille : vélo déposé, sacs de transition prêts, réveil réglé.</li></ul></div>`}
 function vSet(){const c=S.cfg;
@@ -437,9 +460,11 @@ function vSet(){const c=S.cfg;
  <li>${esc(c.hours.replace('-',' à '))} h par semaine · ${c.swims} natation${c.swims>1?'s':''}</li>
  <li>Vélo long le ${DAYS[c.longBike]}, course longue le ${DAYS[c.longRun]}</li>
  <li>${[c.ftp>0?'FTP '+c.ftp+' W':'',c.lthr>0?'FC seuil '+c.lthr:c.fcmax>0?'FC max '+c.fcmax:'',c.runThr>0?'seuil course '+fmtPace(c.runThr)+' /km':'',c.css>0?'CSS '+fmtPace(c.css)+' /100 m':''].filter(Boolean).join(' · ')||'Intensités au ressenti'}</li></ul>
+ <li>${S.runVma?'Allures course calculées sur ta VMA d’AS Run ('+String(S.runVma).replace('.',',')+' km/h)':c.runThr>0?'Allures course calculées sur ton allure seuil':'Allures course au ressenti : règle ta VMA dans AS Run'}</li></ul>
+ <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px"><input type="checkbox" id="lk" ${c.linkRun!==false?'checked':''} style="width:22px;height:22px;margin-top:2px"><span><b>Mes séances course passent par AS Run</b><br><small style="color:var(--mut)">AS Run affiche alors ces séances à la place de son propre plan, avec GPS, alarmes et montre, et les coche ici une fois faites.</small></span></label>
  <div class="rw"><button class="b1" id="edit">Modifier mes réponses</button></div><p class="note">Modifier tes réponses recalcule tout le plan. Les séances déjà faites restent comptées.</p></div>
  <div class="card"><h3 style="font-size:17px">Compte</h3><p style="margin:6px 0 0;font-size:14px;color:var(--mut)">${USER?'Connecté : '+esc(USER.email)+(SYNC==='ok'?' · plan sauvegardé en ligne':SYNC==='err'?' · sauvegarde en attente':''):'Non connecté : ton plan reste sur cet appareil.'}</p><div class="rw">${USER?'<a class="b2" href="../" style="display:inline-grid;place-items:center;text-decoration:none">Ouvrir AS Coaching</a>':'<a class="b1" href="../" style="display:inline-grid;place-items:center;text-decoration:none;color:#fff">Se connecter</a>'}</div></div>
- <p style="text-align:center;font-size:12px;color:var(--mut)">AS Multi · version 2026.12.20 b · vélo en watts</p>`}
+ <p style="text-align:center;font-size:12px;color:var(--mut)">AS Multi · version 2026.12.21 · course commune avec AS Run</p>`}
 
 /* ---------- questionnaire ---------- */
 function vAsk(c){c=c||{};const D0=c.dist||'full',H0=c.hours||'8-10',sw=+c.swims||2,lb=c.longBike??6,lr=c.longRun??0;
@@ -473,6 +498,7 @@ function readAsk(){const f=$('ask'),g=n=>(f.querySelector(`input[name=${n}]:chec
  if(c.runThr&&(c.runThr<150||c.runThr>480))return'Allure seuil course : entre 2:30 et 8:00 par km.';
  if(c.css&&(c.css<60||c.css>240))return'CSS natation : entre 1:00 et 4:00 par 100 m.';
  /* plan starts this Monday, or next Monday from Saturday on */
+ c.linkRun=S.cfg?S.cfg.linkRun!==false:true;
  c.start=(S.cfg&&S.cfg.start&&S.cfg.raceDate===c.raceDate)?S.cfg.start:(new Date().getDay()%6===0?addD(monday(today()),7):monday(today()));return c}
 
 /* ---------- rendering & events ---------- */
@@ -482,7 +508,8 @@ function render(){
  if(!S.cfg||VIEW==='ask'){$('nav').hidden=!S.cfg;$('main').innerHTML=vAsk(S.cfg);bindAsk();return}
  $('nav').hidden=false;document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.v===VIEW)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('main').innerHTML=VIEW==='plan'?vPlan():VIEW==='race'?vRace():VIEW==='set'?vSet():vToday();
- if($('edit'))$('edit').onclick=()=>{VIEW='ask';render();scrollTo(0,0)}}
+ if($('edit'))$('edit').onclick=()=>{VIEW='ask';render();scrollTo(0,0)};
+ if($('lk'))$('lk').onchange=e=>{S.cfg={...S.cfg,linkRun:e.target.checked};save();render();toast(e.target.checked?'AS Run suivra ce plan pour la course':'AS Run reprend son propre plan')}}
 function bindAsk(){$('ask').onsubmit=e=>{e.preventDefault();const c=readAsk();if(typeof c==='string'){$('aerr').textContent=c;return}
  const first=!S.cfg;S.cfg=c;VIEW='today';save();render();scrollTo(0,0);toast(first?'Ton plan est prêt : '+PLAN.length+' semaines jusqu’au jour J':'Plan recalculé')};
  if($('cancel'))$('cancel').onclick=()=>{VIEW='set';render()}}
@@ -509,8 +536,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.ok)askDone(s);else if(t.dataset.fin)askFinish(s);else if(t.dataset.skip){S.done[id]={st:'skip',at:Date.now()};save();render();toast('Noté. Pas de rattrapage : on reprend le fil.')}else{delete S.done[id];save();render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(USER)pull();else render()}});
 /* start: local plan at once, then the shared account (same login as the AS Coaching portal) */
-loadLocal();PLAN=S.cfg?buildPlan(S.cfg,S.done):[];render();
-if(sb)sb.auth.onAuthStateChange((ev,ses)=>{const u=ses&&ses.user;if(u&&(!USER||USER.id!==u.id)){const local=S;USER=u;loadLocal();if(!S.cfg&&local.cfg){S=local;save()}PLAN=S.cfg?buildPlan(S.cfg,S.done):[];render();pull()}else if(!u&&USER){USER=null;S=blank();loadLocal();render()}else if(!u)render()});
+loadLocal();PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();
+if(sb)sb.auth.onAuthStateChange((ev,ses)=>{const u=ses&&ses.user;if(u&&(!USER||USER.id!==u.id)){const local=S;USER=u;loadLocal();if(!S.cfg&&local.cfg){S=local;save()}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();pull()}else if(!u&&USER){USER=null;S=blank();loadLocal();render()}else if(!u)render()});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});let rl=!had;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl)return;rl=true;location.reload()})}
 </script>
 </body>
