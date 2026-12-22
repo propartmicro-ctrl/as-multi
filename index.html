@@ -155,6 +155,78 @@ const ASHR=(()=>{
  return api
 })();
 /*END-ASHR*/</script>
+<style>
+/* collection (badges, chests, relics) */
+:root{--t-bg:#fff;--t-soft:#f1f3f7;--t-ink:#0e0f12;--t-mut:#5b6070;--t-off:#dfe2e9;--t-offi:#8d93a2;--t-r0:#5b6070;--t-r1:#2546ff;--t-r2:#6236e0;--t-r3:#8a5a00}
+.t-c{display:flex;align-items:center;gap:12px;background:var(--t-card,var(--t-bg));color:var(--t-ink);border-radius:18px;padding:12px 14px;margin-bottom:10px}
+.t-i{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:#0e0f12;color:#fff}.t-e{flex:none;display:flex}.t-c svg,#astro svg,.t-g svg{display:block}
+.t-m{flex:1;min-width:0;line-height:1.3}.t-m b{display:block;font-size:15px;font-weight:700}.t-m small{font-size:13px;color:var(--t-mut)}
+.t-b{border:0;border-radius:14px;min-height:44px;padding:0 16px;font:600 15px/1.2 Inter,system-ui,sans-serif;background:var(--t-ink);color:var(--t-bg);cursor:pointer;flex:none}.t-b.g{background:none;box-shadow:inset 0 0 0 1px var(--t-off);color:var(--t-ink)}.t-b.w{width:100%;min-height:48px}
+#astro{border:0;border-radius:22px;padding:18px;max-width:520px;width:calc(100% - 24px);max-height:88vh;overflow:auto;background:var(--t-bg);color:var(--t-ink);font:16px/1.5 Inter,system-ui,sans-serif}#astro::backdrop{background:#0e0f1299}
+#astro h2{font:900 22px/1.15 Archivo,sans-serif;font-stretch:112%;margin:0;letter-spacing:0;color:inherit}.t-h h3{font:800 18px/1.2 Archivo,sans-serif;font-stretch:112%;margin:0;letter-spacing:0;color:inherit}
+.t-x{display:flex;justify-content:space-between;align-items:center;gap:10px}.t-cl{border:0;background:none;width:44px;height:44px;min-height:44px;margin:-6px -8px -6px 0;padding:0;border-radius:12px;display:grid;place-items:center;color:inherit;cursor:pointer;flex:none}
+#astro .t-b:focus-visible,.t-b:focus-visible,.t-cl:focus-visible{outline:3px solid #1ea7ff;outline-offset:2px}
+.t-n{font-size:14px;color:var(--t-mut);margin:6px 0 12px}
+.t-h{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px}.t-h span{font-size:14px;color:var(--t-mut)}
+.t-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.t-t{background:var(--t-soft);border-radius:14px;padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;overflow-wrap:break-word;min-width:0}.t-t b{font-size:13px;line-height:1.25;margin-top:8px;max-width:100%}.t-t small{font-size:12px;line-height:1.3;color:var(--t-mut);margin-top:2px;max-width:100%}.t-t.off b{color:var(--t-mut);font-weight:600}
+.t-p{width:70%;height:5px;border-radius:9px;background:var(--t-off);margin-top:auto;overflow:hidden}.t-t.off small{margin-bottom:7px}.t-p i{display:block;height:100%;background:var(--t-ink);border-radius:9px}
+.t-r{text-align:center;padding-top:6px}.t-r p{margin:6px 0}.t-pop{display:grid;place-items:center;margin:14px 0 16px;animation:tpop .45s ease-out}.t-f{display:grid;gap:8px;margin-top:16px}
+@keyframes tpop{from{transform:scale(.6);opacity:0}}@media (prefers-reduced-motion:reduce){.t-pop{animation:none}}
+</style>
+<script>/*ASTRO*/
+const UNI={n:"L’expédition",d:"Le paquetage d’une grande traversée : la mer, la route, puis le sommet.",shape:"rose",g:"compass",ac:"#2546ff",ink:"#fff",
+ relics:[["Gourde de bivouac",0,"bottle"],["Popote en fer",0,"bowl"],["Tente de toile",0,"tent"],["Corde à nœuds",0,"knot"],["Bottes de marche",0,"boot"],["Pagaie d’érable",0,"oar"],["Carnet de bord",0,"book"],["Lampe-tempête",1,"lantern"],["Carte des trois mers",1,"map"],["Boussole en laiton",1,"compass"],["Longue-vue",1,"telescope"],["Piolet",1,"pick"],["Fanion du camp",1,"flag"],["Sextant",2,"sextant"],["Grand-voile",2,"sail"],["Étoile polaire",2,"star"],["Sommet sans nom",3,"peak"],["Soleil de minuit",3,"sun"]]};
+/* AS Coaching · collection: badges, chests and relics. Same module in every AS app, one independent
+   collection per app: it only reads what was done in this app, nobody needs the others to complete it.
+   Kept in the app's own data as tro.o = {chest: relic}, where a chest is a day ("2026-12-22") or a badge ("b-id")
+   and a relic is its position in the list below (never reorder that list). */
+const ASTRO=(()=>{
+const RN=['Commune','Rare','Épique','Légendaire'],RC=['#6f788b','#2546ff','#7c4dff','#b87a00'];
+const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* line drawings on a 24 px grid */
+const G={compass:'<circle cx="12" cy="12" r="9.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',bottle:'<path d="M10 2h4M10 2v4l-3 4v11h10V10l-3-4V2M7 14h10"/>',bowl:'<path d="M3 11h18a9 9 0 0 1-18 0zM9 21h6M9 7c-1-2 1-2 0-4M14 7c-1-2 1-2 0-4"/>',tent:'<path d="M12 4 2 20h20zM12 4v0M12 11l-4 9M12 11l4 9"/>',knot:'<path d="M3 5h18M7 5v14M12 5v9M17 5v16"/><circle cx="7" cy="11" r="1.6"/><circle cx="12" cy="10" r="1.6"/><circle cx="17" cy="14" r="1.6"/>',boot:'<path d="M7 3h7v9l6 3a2 2 0 0 1 1 2v3H7zM7 17h14"/>',oar:'<path d="M4 20 14 10M14 10c-1-4 2-7 7-7 0 5-3 8-7 7z"/>',book:'<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/>',lantern:'<path d="M9 5a3 3 0 0 1 6 0M7 8h10l1 10H6zM5 21h14M12 11v4"/>',map:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',telescope:'<path d="M3 13 16 5l3 5-13 6zM12 13l-4 8M12 13l4 8"/>',pick:'<path d="M3 8c5-5 12-5 17-1M12 4.5 8 21"/>',flag:'<path d="M5 21V4M5 4h14l-3 4 3 4H5"/>',sextant:'<path d="M12 3 4 17a14 14 0 0 0 16 0zM12 3v11M8 14a9 9 0 0 0 8 0"/>',sail:'<path d="M11 3v14H3zM14 7c4 3 5 6 5 10h-5zM3 20h18"/>',star:'<path d="M12 3l2.8 5.9 6.2.8-4.6 4.3 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.7l6.2-.8z"/>',peak:'<path d="M2 20 9 6l4 7 3-4 6 11zM7 10.5l2 1.5 2-1.5"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',one:'<path d="M9 7l4-3v16M9 20h8"/>',three:'<circle cx="12" cy="6" r="3.5"/><circle cx="6" cy="16.5" r="3.5"/><circle cx="18" cy="16.5" r="3.5"/>',chain:'<rect x="2" y="8" width="11" height="8" rx="4"/><rect x="11" y="8" width="11" height="8" rx="4"/>',zap:'<path d="M13 2 5 14h6l-1 8 9-13h-6z"/>',road:'<path d="M8 3 3 21M16 3l5 18M12 4v3M12 11v3M12 18v3"/>',check:'<path d="M4 12.5 10 18 20 6"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>',cup:'<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3c0 4 2 5 4 5M17 5h4c0 4-2 5-4 5M12 14v4M8 21h8M9 18h6"/>',gem:'<path d="M7 4h10l4 5-9 12L3 9zM3 9h18"/>'};
+const ring=(n,a,b)=>{let d='';for(let i=0;i<2*n;i++){const t=Math.PI*i/n-Math.PI/2,r=i%2?b:a;d+=(i?'L':'M')+(24+r*Math.cos(t)).toFixed(1)+' '+(24+r*Math.sin(t)).toFixed(1)}return d+'z'};
+const SHAPE={sceau:ring(14,22.5,20),borne:'M7 44V20a17 17 0 0 1 34 0v24z',goutte:'M24 2c8 9 16 17 16 27a16 16 0 0 1-32 0C8 19 16 11 24 2z',rose:ring(8,23,18.5),rouage:ring(10,23,18.5),hexa:'M24 2l19 11v22L24 46 5 35V13z',petale:'M24 3a11 11 0 0 1 10.5 11A11 11 0 0 1 45 24a11 11 0 0 1-10.5 10A11 11 0 0 1 24 45a11 11 0 0 1-10.5-11A11 11 0 0 1 3 24a11 11 0 0 1 10.5-10A11 11 0 0 1 24 3z',graine:'M24 2c13 7 19 14 19 23 0 12-8 21-19 21S5 37 5 25C5 16 11 9 24 2z',etoile:ring(12,23,17.5),losange:'M24 2l22 22-22 22L2 24z',ecu:'M24 3l17 6v13c0 11-7.5 19-17 23C14.5 41 7 33 7 22V9z'};
+const svg=(shape,fill,g,ink,z)=>`<svg width="${z}" height="${z}" viewBox="0 0 48 48" aria-hidden="true"><path d="${SHAPE[shape]}" fill="${fill}" stroke="${fill}" stroke-width="2" stroke-linejoin="round"/><g transform="translate(13 ${shape==='goutte'?17:shape==='graine'?15:shape==='borne'?14:shape==='ecu'?11.5:13}) scale(.917)" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${G[g]||''}</g></svg>`;
+const OFF='var(--t-off)',CH='<path d="M3 11V8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v3M3 11h18v9H3zM10 11v3h4v-3"/>';
+let A=null,U=null;
+const st=()=>{const t=A.S().tro;return t&&t.o||{}};
+const good=i=>Number.isInteger(i)&&i>=0&&i<U.relics.length;
+const own=()=>{const n={};Object.values(st()).forEach(i=>{if(good(i))n[i]=(n[i]||0)+1});return n};
+/* badge: [id, name, how, value, target, drawing] */
+const bad=()=>{const x=A.x();x.rel=Object.keys(own()).length;return A.badges.map(([id,n,d,k,t,g])=>({id,n,d,v:Math.max(0,+x[k]||0),t,g,on:(+x[k]||0)>=t}))};
+const wait=B=>{const o=st();return[...B.filter(b=>b.on).map(b=>'b-'+b.id),...[...new Set(A.days())].sort()].filter(k=>!(k in o))};
+const off=()=>!A||!!(A.off&&A.off());
+const pick=()=>{const x=Math.random(),r=x<.03?3:x<.13?2:x<.45?1:0,p=U.relics.map((t,i)=>[t[1],i]).filter(t=>t[0]===r);return p[Math.floor(Math.random()*p.length)][1]};
+const take=ks=>{const o={...st()},had=new Set(Object.values(o)),out=ks.map(k=>{const i=pick(),nw=!had.has(i);had.add(i);o[k]=i;return{i,nw,k}});A.S().tro={o};A.save();return out};
+const pl=(n,a,b)=>n+'\u00a0'+(n>1?b:a);
+const rel=(i,z,on=true)=>svg(U.shape,on?RC[U.relics[i][1]]:OFF,U.relics[i][2],on?'#fff':'var(--t-offi)',z);
+const grids=(B=bad())=>{const o=own(),n=Object.keys(o).length;return `<div class="t-h"><h3>Badges</h3><span>${B.filter(b=>b.on).length} / ${B.length}</span></div><div class="t-g">${B.map(b=>`<div class="t-t${b.on?'':' off'}">${svg('ecu',b.on?U.ac:OFF,b.g,b.on?U.ink:'var(--t-offi)',44)}<b>${e(b.n)}</b><small>${e(b.d)}</small>${!b.on&&b.t>1?`<span class="t-p" role="img" aria-label="${Math.floor(b.v)} sur ${b.t}"><i style="width:${Math.min(100,100*b.v/b.t).toFixed(0)}%"></i></span>`:''}</div>`).join('')}</div>
+ <div class="t-h"><h3>Reliques</h3><span>${n} / ${U.relics.length}</span></div><p class="t-n">${e(A.rule)} Chaque badge en offre un de plus. Une relique par coffre.</p><div class="t-g">${U.relics.map((t,i)=>o[i]?`<div class="t-t">${rel(i,44)}<b>${e(t[0])}</b><small>${RN[t[1]]}${o[i]>1?' · ×\u00a0'+o[i]:''}</small></div>`:`<div class="t-t off">${rel(i,44,false)}<b>À découvrir</b><small>${RN[t[1]]}</small></div>`).join('')}</div>`};
+/* chests waiting: nothing is shown when there is none */
+const top=()=>{if(off())return'';const B=bad(),w=wait(B),nb=w.filter(k=>k.startsWith('b-')).map(k=>B.find(b=>'b-'+b.id===k).n);if(!w.length)return'';
+ return `<div class="t-c"><span class="t-i">${`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CH}</svg>`}</span><span class="t-m"><b>${pl(w.length,'coffre à ouvrir','coffres à ouvrir')}</b><small>${nb.length===1?'Nouveau badge\u00a0: '+e(nb[0]):nb.length?nb.length+' nouveaux badges':w.length>1?'Une relique dans chacun':'Une relique t’attend'}</small></span><button type="button" class="t-b" data-tro="open">Ouvrir</button></div>`};
+const line=()=>{if(off())return'';const B=bad();return `<div class="t-c"><span class="t-e">${svg(U.shape,U.ac,U.g,U.ink,42)}</span><span class="t-m"><b>${e(U.n)}</b><small>${B.filter(b=>b.on).length} / ${B.length} badges · ${Object.keys(own()).length} / ${U.relics.length} reliques</small></span><button type="button" class="t-b g" data-tro="all">Voir</button></div>`};
+let D=null;
+const show=h=>{if(!D){D=document.createElement('dialog');D.id='astro';D.setAttribute('aria-label','Ta collection');document.body.appendChild(D);D.addEventListener('close',()=>A.after())}D.innerHTML=h;if(!D.open)D.showModal();D.scrollTop=0;const f=D.querySelector('[data-first]');if(f)f.focus({preventScroll:true})};
+const all=()=>{const n=wait(bad()).length;show(`<div class="t-x"><h2>${e(U.n)}</h2><button type="button" class="t-cl" data-tro="close" data-first aria-label="Fermer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><p class="t-n">${e(U.d)}</p>${n?`<button type="button" class="t-b w" data-tro="open">Ouvrir ${n>1?'mes '+n+' coffres':'mon coffre'}</button>`:''}${grids()}`)};
+const foot=(n,x)=>`<div class="t-f">${n?`<button type="button" class="t-b w" data-tro="open" data-first>Ouvrir le suivant (${n})</button>${n>2?`<button type="button" class="t-b g w" data-tro="every">Tout ouvrir</button>`:''}`:''}<button type="button" class="t-b g w" data-tro="all">Voir la collection</button><button type="button" class="t-b g w" data-tro="close" ${n?'':'data-first'}>Fermer</button></div>`;
+const open=()=>{const w=wait(bad());if(!w.length)return all();const r=take([w[0]])[0],B=bad(),b=r.k.startsWith('b-')&&B.find(x=>'b-'+x.id===r.k),t=U.relics[r.i],o=own();
+ show(`<div class="t-r"><p class="t-n">${b?'Badge « '+e(b.n)+' »':'Coffre du '+new Date(r.k+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}</p><div class="t-pop">${rel(r.i,132)}</div><h2>${e(t[0])}</h2><p><b style="color:${'var(--t-r'+t[1]+')'}">Relique ${RN[t[1]].toLowerCase()}</b></p><p class="t-n">${r.nw?'Nouvelle pièce pour ta collection.':'Tu l’as maintenant en '+o[r.i]+' exemplaires.'} ${Object.keys(o).length} / ${U.relics.length} trouvées.</p></div>${foot(wait(B).length)}`)};
+const every=()=>{const got=[];for(let k=0;k<5;k++){const w=wait(bad());if(!w.length)break;got.push(...take(w))}const c={};got.forEach(g=>{const x=c[g.i]=c[g.i]||{n:0};x.n++;if(g.nw)x.nw=1});
+ show(`<div class="t-x"><h2>${pl(got.length,'coffre ouvert','coffres ouverts')}</h2></div><p class="t-n">${pl(Object.values(c).filter(x=>x.nw).length,'nouvelle relique','nouvelles reliques')}.</p><div class="t-g">${Object.keys(c).map(Number).sort((a,b)=>U.relics[b][1]-U.relics[a][1]||a-b).map(i=>`<div class="t-t">${rel(i,44)}<b>${e(U.relics[i][0])}</b><small>${c[i].nw?'Nouvelle':'Déjà trouvée'}${c[i].n>1?' · ×\u00a0'+c[i].n:''}</small></div>`).join('')}</div>${foot(0)}`)};
+document.addEventListener('click',ev=>{const t=ev.target.closest&&ev.target.closest('[data-tro]');if(!t||off())return;({open,every,all,close:()=>D&&D.close()})[t.dataset.tro]()});
+const ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+return{init:o=>{A=o;U=UNI},top,line,grids,
+ /* two devices: opened chests are united */
+ merge:(a,b)=>{const o={};[a,b].forEach(t=>{if(t&&t.o&&typeof t.o==='object')Object.entries(t.o).forEach(([k,i])=>{if(/^(\d{4}-\d\d-\d\d|b-[\w-]{1,30})$/.test(k)&&Number.isInteger(i)&&i>=0&&i<99)o[k]=i})});return{o}},
+ day:t=>ds(new Date(t)),sum:(l,f)=>l.reduce((a,r)=>a+(+f(r)||0),0),max:(l,f)=>l.reduce((a,r)=>Math.max(a,+f(r)||0),0),
+ /* longest run of weeks with at least n different days */
+ weeks:(days,n)=>{const by={};new Set(days).forEach(d=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()-(x.getDay()+6)%7);const k=ds(x);by[k]=(by[k]||0)+1});let best=0,cur=0,prev=0;
+  Object.keys(by).filter(k=>by[k]>=n).sort().forEach(k=>{const t=new Date(k+'T12:00').getTime();cur=prev&&Math.round((t-prev)/864e5)===7?cur+1:1;prev=t;best=Math.max(best,cur)});return best},
+ _:{G,wait:()=>wait(bad()),bad}}})();
+/*END-ASTRO*/</script>
 <script>
 /* AS Multi: plan engine. Pure functions, no DOM: given the athlete's answers (cfg) it builds every week
    from the start Monday to race week, counting back from the race (taper, specific block, build, base,
@@ -484,7 +556,7 @@ const key=()=>LS+(USER?'_'+USER.id:'');
 const loadLocal=()=>{try{const j=JSON.parse(localStorage.getItem(key())||'null');if(j&&j.v)S=Object.assign(blank(),j)}catch(e){}};
 let pT=null;
 const save=()=>{S.upd=Date.now();try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];clearTimeout(pT);pT=setTimeout(push,900)};
-const merge=(a,b)=>{const o=(a.upd||0)>=(b.upd||0)?a:b,x=o===a?b:a,done={...x.done};Object.entries(o.done||{}).forEach(([k,v])=>{if(!done[k]||(v.at||0)>=(done[k].at||0))done[k]=v});Object.keys(done).forEach(k=>{if(done[k].st==='none')delete done[k]});return{...o,done}};
+const merge=(a,b)=>{const o=(a.upd||0)>=(b.upd||0)?a:b,x=o===a?b:a,done={...x.done};Object.entries(o.done||{}).forEach(([k,v])=>{if(!done[k]||(v.at||0)>=(done[k].at||0))done[k]=v});Object.keys(done).forEach(k=>{if(done[k].st==='none')delete done[k]});return{...o,done,tro:ASTRO.merge(x.tro,o.tro)}};
 async function pull(){if(!sb||!USER)return;try{const[{data,error},pr]=await Promise.all([sb.from(TABLE).select('data').eq('user_id',USER.id).maybeSingle(),sb.from('profiles').select('cfg').eq('id',USER.id).maybeSingle()]);if(error)throw error;
  const rv=pr&&pr.data&&pr.data.cfg&&+pr.data.cfg.vma||0;
  if(data&&data.data&&data.data.v)S=merge(S,data.data);if(rv)S.runVma=rv;try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}SYNC='ok';PLAN=S.cfg?buildPlan(planCfg(),S.done):[];await asEvents();render();if(!data&&S.cfg)push()}catch(e){SYNC='err';render()}}
@@ -533,13 +605,13 @@ const loginBanner=()=>sb&&!USER?`<div class="banner"><span>Connecte-toi sur le p
 
 /* ---------- views ---------- */
 function vToday(){const t=today(),w=wkOf(t),todayS=allSessions().filter(s=>s.date===t),next=allSessions().filter(s=>s.date>t).slice(0,4);
- if(!w){const first=PLAN[0];return loginBanner()+`<div class="card"><h2 style="font-size:20px">${t<(first&&first.m)?'Ton plan commence le '+esc(fmtDay(first.m)):'Ton plan est terminé'}</h2><p class="why">${t<(first&&first.m)?'D’ici là, garde l’habitude : nage, roule ou cours facilement.':'Bravo ! Fixe-toi un nouvel objectif dans Profil.'}</p></div>`+(next.length?`<div class="sh"><h2>Premières séances</h2></div><div class="card" style="padding:4px 14px">${next.map(mini).join('')}</div>`:'')+bossCard()}
+ if(!w){const first=PLAN[0];return loginBanner()+`<div class="card"><h2 style="font-size:20px">${t<(first&&first.m)?'Ton plan commence le '+esc(fmtDay(first.m)):'Ton plan est terminé'}</h2><p class="why">${t<(first&&first.m)?'D’ici là, garde l’habitude : nage, roule ou cours facilement.':'Bravo ! Fixe-toi un nouvel objectif dans Profil.'}</p></div>`+(next.length?`<div class="sh"><h2>Premières séances</h2></div><div class="card" style="padding:4px 14px">${next.map(mini).join('')}</div>`:'')+bossCard()+ASTRO.line()}
  const ws=w.s,doneN=ws.filter(s=>S.done[s.id]&&S.done[s.id].st==='ok').length,mins=ws.reduce((a,s)=>a+s.min,0),dM=ws.reduce((a,s)=>a+((S.done[s.id]&&S.done[s.id].st==='ok')?(S.done[s.id].min||0):0),0);
  return loginBanner()+`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip" style="background:${PHC[w.ph]};color:${['peak','taper','race'].includes(w.ph)?'#fff':'#0e0f12'}">${PH[w.ph]}</span><span style="font-size:13px;color:var(--mut)">Semaine ${w.i+1} / ${PLAN.length} · J-${Math.max(0,Math.round((pd(S.cfg.raceDate)-pd(t))/864e5))}</span></div>
  <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:14px"><span>${doneN} / ${ws.length} séances</span><span>${fmtMin(dM)} / ${fmtMin(mins)}</span></div><div class="hb"><i style="width:${Math.min(100,Math.round(100*dM/Math.max(1,mins)))}%"></i></div>${w.adj?'<p class="note">Semaine allégée de 10 % : la précédente a été dure ou incomplète.</p>':''}</div>
  <div class="sh"><h2>${esc(fmtDay(t).replace(/^./,c=>c.toUpperCase()))}</h2><span>${todayS.length?todayS.length+' séance'+(todayS.length>1?'s':''):'Repos'}</span></div>
  ${todayS.map(sesCard).join('')||'<div class="card"><b>Jour de repos</b><p class="why">La progression se fait pendant la récupération. Une séance AS Lift légère reste possible, ou une <a href="../as-mobility/">routine AS Mobility</a>.</p></div>'}
- ${bossCard()}<div class="sh"><h2>À venir</h2></div><div class="card" style="padding:4px 14px">${next.map(mini).join('')||'<p class="why">Rien de prévu.</p>'}</div>`}
+ ${bossCard()}${ASTRO.line()}<div class="sh"><h2>À venir</h2></div><div class="card" style="padding:4px 14px">${next.map(mini).join('')||'<p class="why">Rien de prévu.</p>'}</div>`}
 function vPlan(){const t=today();
  const legend=['base','build','peak','rec','taper','race'].map(p=>`<span><i style="background:${PHC[p]}"></i>${PH[p]}</span>`).join('');
  const maxH=Math.max(...PLAN.map(w=>w.s.reduce((a,s)=>a+s.min,0)));
@@ -620,7 +692,7 @@ function render(){
  $('sub').textContent=S.cfg?(S.cfg.raceName||'Ma course')+' · '+(DIST[S.cfg.dist]||DIST.full).n:'Triathlon et enchaînements';
  if(!S.cfg||VIEW==='ask'){$('nav').hidden=!S.cfg;$('main').innerHTML=vAsk(S.cfg);bindAsk();return}
  $('nav').hidden=false;document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.v===VIEW)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- $('main').innerHTML=VIEW==='plan'?vPlan():VIEW==='race'?vRace():VIEW==='set'?vSet():hrCard()+vToday();ASHR.paint();
+ $('main').innerHTML=VIEW==='plan'?vPlan():VIEW==='race'?vRace():VIEW==='set'?vSet():ASTRO.top()+hrCard()+vToday();ASHR.paint();
  try{if(S.cfg.lthr>0||S.cfg.fcmax>0)localStorage.setItem('as_hr_ref',JSON.stringify({lthr:+S.cfg.lthr||0,fcmax:+S.cfg.fcmax||0}))}catch(e){}
  if($('edit'))$('edit').onclick=()=>{VIEW='ask';render();scrollTo(0,0)};
  if($('lkb'))$('lkb').onchange=e=>{S.cfg={...S.cfg,linkBike:e.target.checked};save();render();toast(e.target.checked?'AS Bike suivra ce plan pour le vélo':'AS Bike reprend son propre plan')};
@@ -653,6 +725,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.ok)askDone(s);else if(t.dataset.fin)askFinish(s);else if(t.dataset.skip){S.done[id]={st:'skip',at:Date.now()};save();render();toast('Noté. Pas de rattrapage : on reprend le fil.')}else{delete S.done[id];save();render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(USER)pull();else render()}});
 /* start: local plan at once, then the shared account (same login as the AS Coaching portal) */
+ASTRO.init({S:()=>S,save:()=>{save()},after:()=>render(),off:()=>!S.cfg,rule:"Un coffre par jour où une séance du plan est validée.",
+ days:()=>Object.keys(S.done).filter(k=>S.done[k].st==='ok').map(k=>k.slice(0,10)).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)),
+ x:()=>(()=>{const D=Object.entries(S.done).filter(([k,v])=>v.st==='ok'&&/^\d{4}-\d\d-\d\d-/.test(k)),w={},K=n=>D.filter(([k])=>k.split('-')[4]===n).length;D.forEach(([k])=>{const m=monday(k.slice(0,10)),s=k.split('-')[3];if(s!=='multi')(w[m]=w[m]||new Set()).add(s)});return{n:D.length,h:ASTRO.sum(D,e=>e[1].min)/60,tri:Math.max(0,...Object.values(w).map(s=>s.size)),br:K('brick'),lo:K('long'),full:PLAN.filter(p=>p.s.length>2&&p.s.every(s=>(S.done[s.id]||{}).st==='ok')).length,fin:K('race'),w:ASTRO.weeks(D.map(e=>e[0].slice(0,10)),3)}})(),
+ badges:[["n1","Départ du camp","1 séance validée","n",1,"one"],["n10","En chemin","10 séances","n",10,"boot"],["n50","Grande traversée","50 séances","n",50,"map"],["n100","Explorateur","100 séances","n",100,"star"],["tri","Trois éléments","Les 3 sports dans la même semaine","tri",3,"three"],["br1","Premier enchaînement","1 enchaînement vélo puis course","br",1,"chain"],["br5","Jambes d’enchaîneur","5 enchaînements","br",5,"zap"],["lo","Longue route","5 sorties longues","lo",5,"road"],["full","Semaine complète","Toutes les séances d’une semaine","full",1,"check"],["reg","Cap tenu","4 semaines de suite à 3 jours actifs","w",4,"cal"],["fin","Finisher","Ta course terminée","fin",1,"cup"],["rel","Sac bien rempli","10 reliques différentes","rel",10,"gem"]]});
 loadLocal();PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();
 if(sb)sb.auth.onAuthStateChange((ev,ses)=>{const u=ses&&ses.user;if(u&&(!USER||USER.id!==u.id)){const local=S;USER=u;loadLocal();if(!S.cfg&&local.cfg){S=local;save()}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();pull()}else if(!u&&USER){USER=null;S=blank();loadLocal();render()}else if(!u)render()});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});let rl=!had;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl)return;rl=true;location.reload()})}
