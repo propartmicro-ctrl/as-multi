@@ -380,7 +380,7 @@ const key=()=>LS+(USER?'_'+USER.id:'');
 const loadLocal=()=>{try{const j=JSON.parse(localStorage.getItem(key())||'null');if(j&&j.v)S=Object.assign(blank(),j)}catch(e){}};
 let pT=null;
 const save=()=>{S.upd=Date.now();try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];clearTimeout(pT);pT=setTimeout(push,900)};
-const merge=(a,b)=>{const o=(a.upd||0)>=(b.upd||0)?a:b,x=o===a?b:a,done={...x.done};Object.entries(o.done||{}).forEach(([k,v])=>{if(!done[k]||(v.at||0)>=(done[k].at||0))done[k]=v});return{...o,done}};
+const merge=(a,b)=>{const o=(a.upd||0)>=(b.upd||0)?a:b,x=o===a?b:a,done={...x.done};Object.entries(o.done||{}).forEach(([k,v])=>{if(!done[k]||(v.at||0)>=(done[k].at||0))done[k]=v});Object.keys(done).forEach(k=>{if(done[k].st==='none')delete done[k]});return{...o,done}};
 async function pull(){if(!sb||!USER)return;try{const[{data,error},pr]=await Promise.all([sb.from(TABLE).select('data').eq('user_id',USER.id).maybeSingle(),sb.from('profiles').select('cfg').eq('id',USER.id).maybeSingle()]);if(error)throw error;
  const rv=pr&&pr.data&&pr.data.cfg&&+pr.data.cfg.vma||0;
  if(data&&data.data&&data.data.v)S=merge(S,data.data);if(rv)S.runVma=rv;try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}SYNC='ok';PLAN=S.cfg?buildPlan(planCfg(),S.done):[];await asEvents();render();if(!data&&S.cfg)push()}catch(e){SYNC='err';render()}}
@@ -407,21 +407,21 @@ const ring=(lv,size)=>{const by={};allEv().forEach(e=>by[e.app]=(by[e.app]||0)+(
 const wkOf=d=>PLAN.find(w=>d>=w.m&&d<=addD(w.m,6));
 const fmtDay=d=>pd(d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 const shortDay=d=>pd(d).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
-const stTxt=s=>{const d=S.done[s.id];return d?(d.st==='ok'?(d.via==='run'?'<span class="st ok">Fait · AS Run</span>':`<span class="st ok">Fait · +${d.xp} XP</span>`):'<span class="st no">Pas fait</span>'):''};
+const stTxt=s=>{const d=S.done[s.id];return d?(d.st==='ok'?(d.via==='run'||d.via==='bike'?`<span class="st ok">Fait · ${d.via==='run'?'AS Run':'AS Bike'}</span>`:`<span class="st ok">Fait · +${d.xp} XP</span>`):'<span class="st no">Pas fait</span>'):''};
 const sesCard=s=>{const d=S.done[s.id];
  if(s.kind==='race')return `<div class="card"><div class="ses"><div class="sic multi">${ic('multi')}</div><div class="m"><b>${esc(s.t)}</b><small>${esc((DIST[S.cfg.dist]||DIST.full).n)} · ${esc(fmtDay(s.date))}</small></div></div><p class="why">Tout est dans l’onglet Course : allures, ravitaillement, liste de matériel.</p><div class="rw">${d&&d.st==='ok'?`<span class="done">Finisher · +${d.xp} XP</span>`:`<button class="b1" data-fin="${s.id}">J’ai fini ma course</button>`}</div></div>`;
- return `<div class="card"><div class="ses"><div class="sic ${s.sport}">${ic(s.sport)}</div><div class="m"><b>${esc(s.t)}</b><small>${fmtMin(s.min)}${s.key?' · séance clé':''}</small></div></div>
+ return `<div class="card"><div class="ses"><div class="sic ${s.sport}">${ic(s.sport)}</div><div class="m"><b>${esc(d&&d.t||s.t)}</b><small>${fmtMin(s.min)}${s.key?' · séance clé':''}</small></div></div>
  ${s.bl?profile(s):''}${s.sport==='bike'&&!(S.cfg.ftp>0)?'<p class="note" style="margin-top:10px">Indique ta FTP dans Profil pour voir chaque bloc en watts.</p>':''}
  <ol class="steps">${s.steps.map(([a,b,c])=>`<li><b>${esc(a)}</b><span>${esc(b)}</span>${c?`<em>${esc(c)}</em>`:''}</li>`).join('')}</ol><p class="why">${esc(s.why)}</p>
- <div class="rw">${d?(d.st==='ok'?(d.via==='run'?`<span class="done">✓ Fait dans AS Run · ${fmtMin(d.min)} · XP comptée dans AS Run</span>`:`<span class="done">✓ Fait · ${fmtMin(d.min)} · +${d.xp} XP</span><button class="b2" data-undo="${s.id}">Annuler</button>`):`<span class="done skip">Pas fait</span><button class="b2" data-undo="${s.id}">Annuler</button>`)
-  :(s.sport==='run'&&S.cfg.linkRun!==false?`<a class="b1" href="../as-run/" style="display:inline-grid;place-items:center;text-decoration:none">Faire dans AS Run</a><button class="b2" data-ok="${s.id}">Déjà faite</button>`:`<button class="b1" data-ok="${s.id}">C’est fait</button>`)+`<button class="b2" data-skip="${s.id}">Pas fait</button>`}${s.bl?`<button class="b2" data-zwo="${s.id}">Home trainer (.zwo)</button>`:''}</div></div>`};
+ <div class="rw">${d?(d.st==='ok'?(d.via==='run'||d.via==='bike'?`<span class="done">✓ Fait dans ${d.via==='run'?'AS Run':'AS Bike'} · ${fmtMin(d.min)}${d.hr?' · ♥ '+(+d.hr):''} · XP comptée là-bas</span>`:`<span class="done">✓ Fait · ${fmtMin(d.min)} · +${d.xp} XP</span><button class="b2" data-undo="${s.id}">Annuler</button>`):`<span class="done skip">Pas fait</span><button class="b2" data-undo="${s.id}">Annuler</button>`)
+  :(s.sport==='run'&&S.cfg.linkRun!==false?`<a class="b1" href="../as-run/" style="display:inline-grid;place-items:center;text-decoration:none">Faire dans AS Run</a><button class="b2" data-ok="${s.id}">Déjà faite</button>`:s.sport==='bike'&&S.cfg.linkBike!==false?`<a class="b1" href="../as-bike/?s=${encodeURIComponent(s.id)}" style="display:inline-grid;place-items:center;text-decoration:none">Faire dans AS Bike</a><button class="b2" data-ok="${s.id}">Déjà faite</button>`:`<button class="b1" data-ok="${s.id}">C’est fait</button>`)+`<button class="b2" data-skip="${s.id}">Pas fait</button>`}${s.bl?`<button class="b2" data-zwo="${s.id}">Home trainer (.zwo)</button>`:''}</div></div>`};
 /* power profile: width = time, height = share of FTP, colour = zone */
 const zc=p=>p<.56?'#b9bdc9':p<.76?'#0091c2':p<.88?'#1f9d55':p<.95?'#f2a900':p<1.06?'#ff6b2c':'#ff3b5c';
-const profile=s=>{const T=s.bl.reduce((a,b)=>a+b.s,0),W=600,H=90,top=1.25;let x=0;const bars=s.bl.map(b=>{const w=b.s/T*W,p=(b.lo+b.hi)/2,h=Math.max(4,Math.min(1,p/top)*H);const r=`<rect x="${x.toFixed(1)}" y="${(H-h).toFixed(1)}" width="${Math.max(.8,w-.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${b.label==='Allure course'?'#1f9d55':zc(p)}"/>`;x+=w;return r}).join('');
+const profile=s=>{const T=s.bl.reduce((a,b)=>a+b.s,0),W=340,H=64,top=1.25;let x=0;const bars=s.bl.map(b=>{const w=b.s/T*W,p=(b.lo+b.hi)/2,h=Math.max(4,Math.min(1,p/top)*H);const r=`<rect x="${x.toFixed(1)}" y="${(H-h).toFixed(1)}" width="${Math.max(.8,w-.6).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${b.label==='Allure course'?'#1f9d55':zc(p)}"/>`;x+=w;return r}).join('');
  const ftpY=H-H/top,lab=S.cfg.ftp>0?'FTP '+S.cfg.ftp+' W':'FTP';
  return `<svg viewBox="0 0 ${W} ${H+16}" style="width:100%;height:auto;margin-top:12px;display:block" role="img" aria-label="Profil de puissance de la séance, ${s.bl.length} blocs sur ${fmtMin(T/60)}"><line x1="0" x2="${W}" y1="${ftpY}" y2="${ftpY}" stroke="#5b6070" stroke-dasharray="4 4" stroke-width="1"/><text x="${W}" y="${ftpY-4}" text-anchor="end" font-size="11" fill="#5b6070">${lab}</text>${bars}<text x="0" y="${H+14}" font-size="11" fill="#5b6070">0</text><text x="${W}" y="${H+14}" text-anchor="end" font-size="11" fill="#5b6070">${fmtMin(T/60)}</text></svg>`};
 const dlZwo=s=>{const b=new Blob([zwo(s)],{type:'application/xml'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=('AS-Multi-'+s.date+'-'+s.t.replace(/[^A-Za-z0-9À-ÿ]+/g,'-')).replace(/-+$/,'')+'.zwo';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Fichier .zwo prêt : importe-le dans ton appli de home trainer')};
-const mini=s=>`<button class="mini" data-open="${s.id}"><span class="sic ${s.sport}">${ic(s.sport,17)}</span><span class="m"><b>${esc(s.t)}</b><small>${esc(shortDay(s.date))}${s.min?' · '+fmtMin(s.min):''}</small></span>${stTxt(s)}</button>`;
+const mini=s=>`<button class="mini" data-open="${s.id}"><span class="sic ${s.sport}">${ic(s.sport,17)}</span><span class="m"><b>${esc((S.done[s.id]||{}).t||s.t)}</b><small>${esc(shortDay(s.date))}${s.min?' · '+fmtMin(s.min):''}</small></span>${stTxt(s)}</button>`;
 const bossCard=()=>{const b=boss();return `<div class="card boss"><div class="row"><div class="nm">Boss de la semaine · ${esc(b.name)}</div><div style="font-size:13px;color:var(--mut);white-space:nowrap">${b.hp?b.hp+' / '+b.max+' PV':'Vaincu !'}</div></div><div class="bossbar" role="img" aria-label="${b.hp} points de vie sur ${b.max}"><i style="width:${Math.round(100*b.hp/b.max)}%"></i></div><div class="note">Chaque séance, dans n’importe quelle appli AS, lui fait perdre des PV.</div></div>`};
 const loginBanner=()=>sb&&!USER?`<div class="banner"><span>Connecte-toi sur le portail pour sauvegarder ton plan et partager ton XP.</span><a href="../">Se connecter</a></div>`:'';
 
@@ -459,12 +459,13 @@ function vSet(){const c=S.cfg;
  <li>${esc(c.raceName||'Ma course')} · ${esc((DIST[c.dist]||DIST.full).n)} · ${esc(fmtDay(c.raceDate))}</li>
  <li>${esc(c.hours.replace('-',' à '))} h par semaine · ${c.swims} natation${c.swims>1?'s':''}</li>
  <li>Vélo long le ${DAYS[c.longBike]}, course longue le ${DAYS[c.longRun]}</li>
- <li>${[c.ftp>0?'FTP '+c.ftp+' W':'',c.lthr>0?'FC seuil '+c.lthr:c.fcmax>0?'FC max '+c.fcmax:'',c.runThr>0?'seuil course '+fmtPace(c.runThr)+' /km':'',c.css>0?'CSS '+fmtPace(c.css)+' /100 m':''].filter(Boolean).join(' · ')||'Intensités au ressenti'}</li></ul>
+ <li>${[c.ftp>0?'FTP '+c.ftp+' W':'',c.lthr>0?'FC seuil '+c.lthr:c.fcmax>0?'FC max '+c.fcmax:'',c.runThr>0?'seuil course '+fmtPace(c.runThr)+' /km':'',c.css>0?'CSS '+fmtPace(c.css)+' /100 m':''].filter(Boolean).join(' · ')||'Intensités au ressenti'}</li>
  <li>${S.runVma?'Allures course calculées sur ta VMA d’AS Run ('+String(S.runVma).replace('.',',')+' km/h)':c.runThr>0?'Allures course calculées sur ton allure seuil':'Allures course au ressenti : règle ta VMA dans AS Run'}</li></ul>
  <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px"><input type="checkbox" id="lk" ${c.linkRun!==false?'checked':''} style="width:22px;height:22px;margin-top:2px"><span><b>Mes séances course passent par AS Run</b><br><small style="color:var(--mut)">AS Run affiche alors ces séances à la place de son propre plan, avec GPS, alarmes et montre, et les coche ici une fois faites.</small></span></label>
+ <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px"><input type="checkbox" id="lkb" ${c.linkBike!==false?'checked':''} style="width:22px;height:22px;margin-top:2px"><span><b>Mes séances vélo passent par AS Bike</b><br><small style="color:var(--mut)">AS Bike pilote ton home trainer, partage ta FTP et coche les séances ici une fois faites.</small></span></label>
  <div class="rw"><button class="b1" id="edit">Modifier mes réponses</button></div><p class="note">Modifier tes réponses recalcule tout le plan. Les séances déjà faites restent comptées.</p></div>
  <div class="card"><h3 style="font-size:17px">Compte</h3><p style="margin:6px 0 0;font-size:14px;color:var(--mut)">${USER?'Connecté : '+esc(USER.email)+(SYNC==='ok'?' · plan sauvegardé en ligne':SYNC==='err'?' · sauvegarde en attente':''):'Non connecté : ton plan reste sur cet appareil.'}</p><div class="rw">${window.asInstallable&&asInstallable()?'<button class="b1" type="button" onclick="asInstall()">Installer l’appli</button>':''}${USER?'<a class="b2" href="../" style="display:inline-grid;place-items:center;text-decoration:none">Ouvrir AS Coaching</a>':'<a class="b1" href="../" style="display:inline-grid;place-items:center;text-decoration:none;color:#fff">Se connecter</a>'}</div></div>
- <p style="text-align:center;font-size:12px;color:var(--mut)">AS Multi · version 2026.12.21 · course commune avec AS Run</p>`}
+ <p style="text-align:center;font-size:12px;color:var(--mut)">AS Multi · version 2026.12.21 b · vélo avec AS Bike</p>`}
 
 /* ---------- questionnaire ---------- */
 function vAsk(c){c=c||{};const D0=c.dist||'full',H0=c.hours||'8-10',sw=+c.swims||2,lb=c.longBike??6,lr=c.longRun??0;
@@ -478,7 +479,7 @@ function vAsk(c){c=c||{};const D0=c.dist||'full',H0=c.hours||'8-10',sw=+c.swims|
  <fieldset style="margin-top:12px"><legend>Tes jours longs</legend><div class="fl"><label class="f">Sortie vélo longue${dsel('lb',lb)}</label><label class="f">Course longue${dsel('lr',lr)}</label></div></fieldset>
  <fieldset style="margin-top:12px"><legend>Séances de natation par semaine</legend><div class="opts">${[1,2,3].map(n=>opt('swims',n,n+' séance'+(n>1?'s':''),'',sw===n)).join('')}</div></fieldset></div>
  <div class="card"><fieldset><legend>3. Tes repères</legend><p class="hint">Tous facultatifs. Sans repère, les séances se règlent au ressenti (effort sur 10).</p>
- <div class="fl"><label class="f">FTP vélo (W)<input id="ftp" type="number" inputmode="numeric" min="80" max="500" value="${c.ftp||''}" placeholder="250"><small>Puissance tenable 1 h. Sans FTP, ta 1re séance vélo sera un test.</small></label>
+ <div class="fl"><label class="f">FTP vélo (W)<input id="ftp" type="number" inputmode="numeric" min="80" max="500" value="${c.ftp||''}" placeholder="250"><small>Puissance tenable 1 h. Partagée avec AS Bike. Sans FTP, ta 1re séance vélo sera un test.</small></label>
  <label class="f">FC au seuil<input id="lthr" type="number" inputmode="numeric" min="110" max="210" value="${c.lthr||''}" placeholder="165"><small>Ou laisse vide et donne ta FC max</small></label>
  <label class="f">FC max<input id="fcmax" type="number" inputmode="numeric" min="140" max="225" value="${c.fcmax||''}" placeholder="185"></label>
  <label class="f">Allure seuil course<input id="rthr" inputmode="numeric" value="${mmss(c.runThr)}" placeholder="4:45"><small>min:s par km, ≈ ton allure sur 10 km</small></label>
@@ -498,7 +499,7 @@ function readAsk(){const f=$('ask'),g=n=>(f.querySelector(`input[name=${n}]:chec
  if(c.runThr&&(c.runThr<150||c.runThr>480))return'Allure seuil course : entre 2:30 et 8:00 par km.';
  if(c.css&&(c.css<60||c.css>240))return'CSS natation : entre 1:00 et 4:00 par 100 m.';
  /* plan starts this Monday, or next Monday from Saturday on */
- c.linkRun=S.cfg?S.cfg.linkRun!==false:true;
+ c.linkRun=S.cfg?S.cfg.linkRun!==false:true;c.linkBike=S.cfg?S.cfg.linkBike!==false:true;
  c.start=(S.cfg&&S.cfg.start&&S.cfg.raceDate===c.raceDate)?S.cfg.start:(new Date().getDay()%6===0?addD(monday(today()),7):monday(today()));return c}
 
 /* ---------- rendering & events ---------- */
@@ -509,6 +510,7 @@ function render(){
  $('nav').hidden=false;document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.v===VIEW)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('main').innerHTML=VIEW==='plan'?vPlan():VIEW==='race'?vRace():VIEW==='set'?vSet():vToday();
  if($('edit'))$('edit').onclick=()=>{VIEW='ask';render();scrollTo(0,0)};
+ if($('lkb'))$('lkb').onchange=e=>{S.cfg={...S.cfg,linkBike:e.target.checked};save();render();toast(e.target.checked?'AS Bike suivra ce plan pour le vélo':'AS Bike reprend son propre plan')};
  if($('lk'))$('lk').onchange=e=>{S.cfg={...S.cfg,linkRun:e.target.checked};save();render();toast(e.target.checked?'AS Run suivra ce plan pour la course':'AS Run reprend son propre plan')}}
 function bindAsk(){$('ask').onsubmit=e=>{e.preventDefault();const c=readAsk();if(typeof c==='string'){$('aerr').textContent=c;return}
  const first=!S.cfg;S.cfg=c;VIEW='today';save();render();scrollTo(0,0);toast(first?'Ton plan est prêt : '+PLAN.length+' semaines jusqu’au jour J':'Plan recalculé')};
@@ -553,13 +555,14 @@ if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
  const standalone=()=>!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
  const get=()=>{try{return JSON.parse(localStorage.getItem(K)||'{}')}catch(e){return{}}},put=v=>{try{localStorage.setItem(K,JSON.stringify(v))}catch(e){}};
  let evt=null,box=null;
- const css=`.asin{position:fixed;left:12px;right:12px;bottom:calc(${C.bottom||88}px + env(safe-area-inset-bottom));z-index:40;max-width:560px;margin:0 auto;background:#0e0f12;color:#fff;border-radius:18px;padding:12px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px #0e0f1240;font:14px/1.35 Inter,system-ui,sans-serif}
+ const css=`.asin{position:fixed;left:12px;right:12px;bottom:calc(${C.bottom||88}px + env(safe-area-inset-bottom));z-index:4;max-width:560px;margin:0 auto;background:#0e0f12;color:#fff;border-radius:18px;padding:12px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px #0e0f1240;font:14px/1.35 Inter,system-ui,sans-serif}
 .asin img{width:40px;height:40px;border-radius:11px;flex:none}.asin .t{flex:1;min-width:0}.asin .t b{display:block;font-size:15px}
 .asin .acts{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .asin button{font:600 14px Inter,system-ui,sans-serif;border-radius:12px;min-height:40px;padding:0 12px;cursor:pointer}
 .asin .go{background:#fff;color:#0e0f12;border:0}.asin .done{background:transparent;color:#c4c8d2;border:1px solid #3d414c}
 .asin .x{position:absolute;top:-8px;right:-6px;width:32px;height:32px;min-height:0;padding:0;border-radius:50%;background:#2a2d36;color:#fff;border:2px solid #0e0f12;display:grid;place-items:center}
 .asin button:focus-visible{outline:3px solid #1ea7ff;outline-offset:2px}
+body:not(.live):has(.asin) .toast{bottom:calc(${(C.bottom||88)+136}px + env(safe-area-inset-bottom))}
 .asin-steps{margin:8px 0 0;padding-left:20px}.asin-steps li{margin:4px 0}`;
  const icon=(document.querySelector('link[rel="apple-touch-icon"]')||document.querySelector('link[rel="icon"]')||{}).href||'';
  const hide=()=>{if(box){box.remove();box=null}};
