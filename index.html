@@ -736,21 +736,24 @@ const SPN={swim:'Natation',bike:'Vélo',run:'Course',multi:'Course'};
 const blank=()=>({v:1,cfg:null,done:{},upd:0,runVma:0});
 /* run paces come from the VMA set in AS Run when there is one, so both apps show the same paces */
 const planCfg=()=>({...S.cfg,vma:S.runVma||0});
-let S=blank(),sb=null,USER=null,EXT=[],PLAN=[],VIEW='today',SYNC='',lastPush='';
+let S=blank(),sb=null,USER=null,EXT=[],PLAN=[],VIEW='today',SYNC='',lastPush='',PULLED=false;
 try{sb=window.supabase.createClient(SB_CONF.url,SB_CONF.key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'qdf-auth'}})}catch(e){}
 const key=()=>LS+(USER?'_'+USER.id:'');
-const loadLocal=()=>{try{const j=JSON.parse(localStorage.getItem(key())||'null');if(j&&j.v)S=Object.assign(blank(),j)}catch(e){}};
+const loadLocal=()=>{try{const j=JSON.parse(localStorage.getItem(key())||'null');S=j&&j.v?Object.assign(blank(),j):blank()}catch(e){S=blank()}};
 let pT=null;
 const save=()=>{S.upd=Date.now();ASBIL.slim(Object.values(S.done||{}).sort((a,b)=>(a.at||0)-(b.at||0)),20);try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];clearTimeout(pT);pT=setTimeout(push,900)};
 const merge=(a,b)=>{const o=(a.upd||0)>=(b.upd||0)?a:b,x=o===a?b:a,done={...x.done};Object.entries(o.done||{}).forEach(([k,v])=>{if(!done[k]||(v.at||0)>=(done[k].at||0))done[k]=v});Object.keys(done).forEach(k=>{if(done[k].st==='none')delete done[k]});return{...o,done,tro:ASTRO.merge(x.tro,o.tro)}};
-async function pull(){if(!sb||!USER)return;try{const[{data,error},pr]=await Promise.all([sb.from(TABLE).select('data').eq('user_id',USER.id).maybeSingle(),sb.from('profiles').select('cfg').eq('id',USER.id).maybeSingle()]);if(error)throw error;
+/* nothing is written online before the account has been read once (PULLED), so a failed read can never replace the saved plan */
+async function pull(){if(!sb||!USER)return;const uid=USER.id;try{const[{data,error},pr]=await Promise.all([sb.from(TABLE).select('data').eq('user_id',USER.id).maybeSingle(),sb.from('profiles').select('cfg').eq('id',USER.id).maybeSingle()]);if(!USER||USER.id!==uid)return;if(error)throw error;
  const rv=pr&&pr.data&&pr.data.cfg&&+pr.data.cfg.vma||0;
- if(data&&data.data&&data.data.v)S=merge(S,data.data);if(rv)S.runVma=rv;try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}SYNC='ok';PLAN=S.cfg?buildPlan(planCfg(),S.done):[];await asEvents();render();if(!data&&S.cfg)push()}catch(e){SYNC='err';render()}}
-async function push(){if(!sb||!USER)return;const j=JSON.stringify(S);if(j===lastPush)return;try{const{error}=await sb.from(TABLE).upsert({user_id:USER.id,data:S,updated_at:new Date().toISOString()});if(error)throw error;lastPush=j;SYNC='ok';await asEvents();render()}catch(e){SYNC='err'}}
+ const on=data&&data.data&&data.data.v?data.data:null,loc=S.cfg;if(S.anon&&on)S.upd=0;
+ const dirty=!on||(S.upd||0)>(on.upd||0)||Object.keys(S.done||{}).some(k=>!(on.done||{})[k]);
+ if(on)S=merge(S,on);if(!S.cfg&&loc)S.cfg=loc;delete S.anon;PULLED=true;if(rv)S.runVma=rv;try{localStorage.setItem(key(),JSON.stringify(S))}catch(e){}SYNC='ok';PLAN=S.cfg?buildPlan(planCfg(),S.done):[];await asEvents();render();if(dirty&&S.cfg)push()}catch(e){if(!USER||USER.id!==uid)return;SYNC='err';render()}}
+async function push(){if(!sb||!USER)return;if(!PULLED)return pull();const j=JSON.stringify(S);if(j===lastPush)return;try{const{error}=await sb.from(TABLE).upsert({user_id:USER.id,data:S,updated_at:new Date().toISOString()});if(error)throw error;lastPush=j;SYNC='ok';await asEvents();render()}catch(e){SYNC='err'}}
 /* shared XP: one as_events row per completed session (app "multi"); everything else feeds the AS level and boss */
 const allSessions=()=>PLAN.flatMap(w=>w.s);
 const ownEvents=()=>{const by=Object.fromEntries(allSessions().map(s=>[s.id,s]));return Object.entries(S.done||{}).filter(([k,v])=>v.st==='ok'&&v.via!=='run'&&(v.xp||0)>0).map(([k,v])=>({app:'multi',id:k,day:k.slice(0,10),xp:Math.max(0,Math.round(v.xp||0)),label:(by[k]&&by[k].t||'Séance AS Multi').slice(0,60)}))};
-async function asEvents(){if(!sb||!USER)return;try{const own=ownEvents(),now=new Date().toISOString();
+async function asEvents(){if(!sb||!USER||!PULLED)return;try{const own=ownEvents(),now=new Date().toISOString();
  if(own.length){const{error}=await sb.from('as_events').upsert(own.map(e=>({...e,user_id:USER.id,updated_at:now})));if(error)throw error}
  const{data,error}=await sb.from('as_events').select('app,id,day,xp,label').eq('user_id',USER.id);if(error)throw error;
  const keep=new Set(own.map(e=>e.id)),stale=(data||[]).filter(e=>e.app==='multi'&&!keep.has(e.id)).map(e=>e.id);
@@ -880,6 +883,8 @@ const hrCard=()=>`<div class="card">${ASHR.row('b2','Pour les séances que tu no
 function render(){
  const tot=allEv().reduce((a,e)=>a+(+e.xp||0),0),lv=lvOf(tot);$('ring').innerHTML=ring(lv,30);$('lvT').textContent='Niv. '+lv;$('pill').setAttribute('aria-label','Niveau AS '+lv+', ouvrir AS Coaching');
  $('sub').textContent=S.cfg?(S.cfg.raceName||'Ma course')+' · '+(DIST[S.cfg.dist]||DIST.full).n:'Triathlon et enchaînements';
+ /* signed in, plan not read yet: wait or retry, never offer to start over */
+ if(USER&&!PULLED&&!S.cfg){$('nav').hidden=true;$('main').innerHTML=SYNC==='err'?'<div class="card" role="alert"><h2 style="font-size:20px">Impossible de lire ton compte</h2><p class="why" style="margin-top:4px">Ton plan en ligne n’a pas été touché. Vérifie ta connexion, puis réessaie.</p><div class="rw"><button class="b1" type="button" data-rt="1">Réessayer</button></div></div>':'<div class="card"><p class="why" role="status">On récupère ton plan…</p></div>';return}
  if(!S.cfg||VIEW==='ask'){$('nav').hidden=!S.cfg;$('main').innerHTML=vAsk(S.cfg);bindAsk();return}
  $('nav').hidden=false;document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.v===VIEW)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('main').innerHTML=VIEW==='plan'?vPlan():VIEW==='race'?vRace():VIEW==='set'?vSet():ASTRO.top()+hrCard()+vToday();ASHR.paint();
@@ -906,6 +911,7 @@ function askFinish(s){const dlg=$('dlg');dlg.innerHTML=`<form method="dialog" id
  $('df').onsubmit=e=>{if(e.submitter&&e.submitter.value!=='ok')return;const xp=xpOf(s,0,S.cfg);S.done[s.id]={st:'ok',min:0,rpe:3,xp,at:Date.now(),time:$('tf').value.trim()};save();render();toast('Bravo ! +'+xp+' XP')}}
 function openS(s){const dlg=$('dlg');dlg.innerHTML=sesCard(s).replace('class="card"','class="card" style="padding:0;margin:0"')+'<div class="rw"><button class="b2 full" id="dx">Fermer</button></div>';dlg.showModal();$('dx').onclick=()=>dlg.close()}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.rt){SYNC='';render();pull();return}
  if(t.dataset.v){VIEW=t.dataset.v;render();scrollTo(0,0);return}
  if(t.dataset.wk!==undefined){const p=$('wk'+t.dataset.wk),o=p.hidden;p.hidden=!o;t.setAttribute('aria-expanded',String(o));return}
  if(t.dataset.open){openS(findS(t.dataset.open));return}
@@ -915,13 +921,19 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if($('dlg').open)$('dlg').close();
  if(t.dataset.ok)askDone(s);else if(t.dataset.fin)askFinish(s);else if(t.dataset.skip){S.done[id]={st:'skip',at:Date.now()};save();render();toast('Noté. Pas de rattrapage : on reprend le fil.')}else{delete S.done[id];save();render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(USER)pull();else render()}});
+addEventListener('online',()=>{if(USER)pull()});
 /* start: local plan at once, then the shared account (same login as the AS Coaching portal) */
 ASTRO.init({S:()=>S,save:()=>{save()},after:()=>render(),off:()=>!S.cfg,rule:"Un coffre par jour où une séance du plan est validée.",
  days:()=>Object.keys(S.done).filter(k=>S.done[k].st==='ok').map(k=>k.slice(0,10)).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)),
  x:()=>(()=>{const D=Object.entries(S.done).filter(([k,v])=>v.st==='ok'&&/^\d{4}-\d\d-\d\d-/.test(k)),w={},K=n=>D.filter(([k])=>k.split('-')[4]===n).length;D.forEach(([k])=>{const m=monday(k.slice(0,10)),s=k.split('-')[3];if(s!=='multi')(w[m]=w[m]||new Set()).add(s)});return{n:D.length,h:ASTRO.sum(D,e=>e[1].min)/60,tri:Math.max(0,...Object.values(w).map(s=>s.size)),br:K('brick'),lo:K('long'),full:PLAN.filter(p=>p.s.length>2&&p.s.every(s=>(S.done[s.id]||{}).st==='ok')).length,fin:K('race'),w:ASTRO.weeks(D.map(e=>e[0].slice(0,10)),3)}})(),
  badges:[["n1","Départ du camp","1 séance validée","n",1,"one"],["n10","En chemin","10 séances","n",10,"boot"],["n50","Grande traversée","50 séances","n",50,"map"],["n100","Explorateur","100 séances","n",100,"star"],["tri","Trois éléments","Les 3 sports dans la même semaine","tri",3,"three"],["br1","Premier enchaînement","1 enchaînement vélo puis course","br",1,"chain"],["br5","Jambes d’enchaîneur","5 enchaînements","br",5,"zap"],["lo","Longue route","5 sorties longues","lo",5,"road"],["full","Semaine complète","Toutes les séances d’une semaine","full",1,"check"],["reg","Cap tenu","4 semaines de suite à 3 jours actifs","w",4,"cal"],["fin","Finisher","Ta course terminée","fin",1,"cup"],["rel","Sac bien rempli","10 reliques différentes","rel",10,"gem"]]});
 loadLocal();PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();
-if(sb)sb.auth.onAuthStateChange((ev,ses)=>{const u=ses&&ses.user;if(u&&(!USER||USER.id!==u.id)){const local=S;USER=u;loadLocal();if(!S.cfg&&local.cfg){S=local;save()}PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();pull()}else if(!u&&USER){USER=null;S=blank();loadLocal();render()}else if(!u)render()});
+if(sb)sb.auth.onAuthStateChange((ev,ses)=>{const u=ses&&ses.user;if(u&&(!USER||USER.id!==u.id)){const local=USER?blank():S;USER=u;PULLED=false;SYNC='';lastPush='';clearTimeout(pT);loadLocal();
+ /* a plan made without an account joins this account; if the account already has one, the online plan wins */
+ const same=S.cfg&&local.cfg&&S.cfg.raceDate===local.cfg.raceDate&&Object.keys(local.done||{}).every(k=>S.done[k]);
+ if(!S.cfg&&local.cfg)S={...local,upd:0,anon:1};
+ if(S.anon||same)try{localStorage.setItem(key(),JSON.stringify(S));localStorage.removeItem(LS)}catch(e){}
+ PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();pull()}else if(!u&&USER){USER=null;PULLED=false;EXT=[];clearTimeout(pT);loadLocal();PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render()}else if(!u)render()});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});let rl=!had;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl)return;rl=true;location.reload()})}
 </script>
 <script>window.AS_INSTALL={name:'AS Multi',key:'multi',bottom:84};
