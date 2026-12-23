@@ -98,6 +98,7 @@ dialog::backdrop{background:#0e0f1299}
  <a class="asback" href="../" aria-label="Retour à AS Coaching"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></a>
  <img class="asic" src="icon-192.png" alt="" width="32" height="32">
  <div class="appn"><b>AS Multi</b><span id="sub">Triathlon et enchaînements</span></div>
+ <button type="button" class="avb" data-avis aria-label="Donner mon avis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Avis</button>
  <a class="pill" href="../" id="pill" aria-label="Niveau AS"><span id="ring"></span><b id="lvT">Niv. 1</b></a>
 </div></header>
 <main class="wrap" id="main"></main>
@@ -1087,6 +1088,69 @@ if(sb)sb.auth.onAuthStateChange((ev,ses)=>{const u=ses&&ses.user;if(u&&(!USER||U
  PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render();pull()}else if(!u&&USER){USER=null;PULLED=false;EXT=[];clearTimeout(pT);loadLocal();loadCache();PLAN=S.cfg?buildPlan(planCfg(),S.done):[];render()}else if(!u)render()});
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});let rl=!had;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl)return;rl=true;location.reload()})}
 </script>
+<script>/*AS-AVIS*/
+window.AS_AVIS={app:'multi',name:'AS Multi',cache:'as-multi-',sb:()=>sb};
+/* AS Coaching · "Donner mon avis", shared by every AS app (same code everywhere: edit as-avis.js, then run patch_avis.py).
+   Usage: window.AS_AVIS={app, name, cache, sb} before this code, and any button carrying data-avis.
+   Signed in: the message goes to the "avis" table with app, version, device and screen. Otherwise, or if it fails: by e-mail. */
+(function(){
+ const C=window.AS_AVIS,TO='asfullcoaching@gmail.com',KINDS=[['bug','Un problème'],['idee','Une idée'],['autre','Autre chose']];
+ const css=`.avb{width:44px;min-height:44px;margin:-3px 0;padding:0;border:0;background:none;color:#fff;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:600 12px/1.1 Inter,system-ui,sans-serif;flex:none;cursor:pointer}
+.avb:hover{background:#ffffff1a}.avb:focus-visible{outline:3px solid #1ea7ff;outline-offset:2px}
+@media(max-width:379px){.avb~.pill>span{display:none}.avb~.pill{padding-left:12px}.hbtn~.avb{margin-left:-8px}}
+@media(max-width:350px){.hbtn~.avb~.pill{padding:4px}.hbtn~.avb~.pill>span{display:flex}}
+@media(max-width:339px){.bar1:has(.avb) .asic{display:none}.bar1 .appn b{white-space:nowrap}}
+.asav{outline:none;box-sizing:border-box;border:0;border-radius:22px 22px 0 0;margin:auto auto 0;width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow:auto;padding:18px 16px calc(16px + env(safe-area-inset-bottom));background:#fff;color:#0e0f12;font:16px/1.45 Inter,system-ui,sans-serif;text-align:left}
+@media(min-width:600px){.asav{margin:auto;border-radius:22px}}
+.asav::backdrop{background:#0e0f1299}.asav *{box-sizing:border-box}
+.asav h2{font:900 22px/1.15 Archivo,sans-serif;font-stretch:112%;margin:0}.asav p{margin:6px 0 0;font-size:14px;color:#5b6070;overflow-wrap:anywhere}
+.asav fieldset{border:0;padding:0;margin:14px 0 0;min-width:0;display:flex;gap:8px;flex-wrap:wrap}.asav legend,.asav .avl{display:block;font-size:14px;font-weight:600;padding:0;margin:0 0 6px}
+.asav .avk{position:relative;display:flex;margin:0;padding:0;width:auto;border:0;background:none}.asav .avk input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.asav .avk span{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #c9cdd8;border-radius:99px;font-size:15px;font-weight:600}
+.asav .avk input:checked+span{background:#0e0f12;border-color:#0e0f12;color:#fff}.asav .avk input:focus-visible+span{outline:3px solid #1ea7ff;outline-offset:2px}
+.asav textarea{display:block;width:100%;min-height:120px;border:1px solid #8a90a0;border-radius:14px;padding:12px;font:16px/1.45 Inter,system-ui,sans-serif;color:#0e0f12;background:#fff;resize:vertical;margin:0}.asav textarea:focus-visible{outline:3px solid #1ea7ff;outline-offset:1px}
+.asav .avr{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.asav .avr>*{flex:1 1 130px;min-height:48px;border-radius:14px;font:700 16px/1.2 Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}
+.asav .avy{border:0;background:#0e0f12;color:#fff}.asav .avy:disabled{opacity:.5}.asav .avn{border:1px solid #c9cdd8;background:#fff;color:#0e0f12}.asav .avr>:focus-visible{outline:3px solid #1ea7ff;outline-offset:2px}
+.asav .ave{color:#b3261e;font-size:14px;margin-top:8px}.asav .ave:empty{display:none}`;
+ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ let dlg=null,text='',kind='',info=null;
+ const wait=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('timeout')),ms))]);
+ /* the cache name in sw.js is the version really installed on this device: nothing else to keep up to date */
+ const version=async()=>{try{const k=(await caches.keys()).filter(x=>x.startsWith(C.cache)).map(x=>x.slice(C.cache.length));return k.sort((a,b)=>parseInt(b.slice(1))-parseInt(a.slice(1)))[0]||''}catch(e){return''}};
+ const device=async()=>{const u=navigator.userAgent,g=r=>(u.match(r)||[])[1]||'';let o='',m='',b='';
+  if(/iPhone|iPod/.test(u))o='iPhone';else if(/iPad/.test(u)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)o='iPad';
+  if(o){const v=g(/OS (\d+[_.]\d+)/).replace('_','.');if(v)o+=', iOS '+v+(parseFloat(v)>=18.6?' ou plus récent':'')}
+  else if(/Android/.test(u)){o='Android '+g(/Android ([\d.]+)/);m=g(/Android [\d.]+; ([^;)]+)/);if(m==='K'||/^(Mobile|Tablet)$/.test(m))m=''}
+  else o=/Windows/.test(u)?'Windows':/Macintosh/.test(u)?'Mac':/CrOS/.test(u)?'Chromebook':/Linux/.test(u)?'Linux':'Appareil inconnu';
+  const n=[['Edge',/Edg(?:A|iOS)?\/(\d+)/],['Samsung Internet',/SamsungBrowser\/(\d+)/],['Opera',/OPR\/(\d+)/],['Firefox',/(?:Firefox|FxiOS)\/(\d+)/],['Chrome',/(?:Chrome|CriOS)\/(\d+)/],['Safari',/Version\/([\d.]+).*Safari/]].find(x=>x[1].test(u));if(n)b=n[0]+' '+g(n[1]);
+  try{const h=await wait(navigator.userAgentData.getHighEntropyValues(['model','platformVersion']),800);if(h.model)m=h.model;if(/^Android/.test(o)&&h.platformVersion)o='Android '+h.platformVersion.replace(/(\.0)+$/,'')}catch(e){}
+  const app=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+  return[m,o,b,app?'appli installée':'dans le navigateur',innerWidth+'×'+innerHeight].filter(Boolean).join(', ').slice(0,200)};
+ const screen=()=>{const e=document.querySelector('nav [aria-current="page"],nav [aria-current="true"],nav .on,nav .active')||document.querySelector('main h1,main h2');return e?e.textContent.trim().slice(0,40):''};
+ const about=i=>[C.name+(i.version?' '+i.version:''),i.screen?'écran '+i.screen:'',i.device].filter(Boolean).join(' · ');
+ const mail=()=>'mailto:'+TO+'?subject='+encodeURIComponent('Avis sur '+C.name)+'&body='+encodeURIComponent((text.trim()||'(écris ton avis ici)').slice(0,1500)+'\n\n---\n'+about(info));
+ /* signed in, online and the table answers; if not, the form switches to e-mail */
+ const user=async()=>{const s=C.sb&&C.sb();if(!s)return null;try{const r=await wait(s.auth.getSession(),6000);if(!(r.data&&r.data.session&&r.data.session.user))return null;const q=await wait(Promise.resolve(s.from('avis').select('id').limit(1)),6000);return q.error?null:s}catch(e){return null}};
+ const shut=()=>{if(dlg&&dlg.open)dlg.close()};
+ const thanks=()=>{dlg.innerHTML='<h2 tabindex="-1">Merci !</h2><p role="status">Ton avis est bien arrivé.</p><div class="avr"><button type="button" class="avy" data-x>Fermer</button></div>';dlg.querySelector('[data-x]').onclick=shut;dlg.querySelector('[data-x]').focus()};
+ const form=signed=>{dlg.innerHTML=`<form novalidate><h2 id="avT">Donner mon avis</h2><p>${signed?'Un bug, une phrase pas claire, une envie : tout est utile.':'Ton avis partira avec ton appli e-mail.'}</p>
+<fieldset><legend>C’est plutôt</legend>${KINDS.map(k=>`<label class="avk"><input type="radio" name="avk" value="${k[0]}" ${kind===k[0]?'checked':''}><span>${k[1]}</span></label>`).join('')}</fieldset>
+<label class="avl" for="avX" style="margin-top:14px">Ton message</label><textarea id="avX" maxlength="4000" placeholder="Ce que tu faisais, ce que tu attendais…">${esc(text)}</textarea>
+<div class="ave" role="alert"></div><p style="font-size:13px">Envoyé avec : ${esc(about(info))}.</p>
+<div class="avr"><button type="button" class="avn" data-x>Annuler</button>${signed?'<button type="submit" class="avy">Envoyer</button>':`<a class="avy" data-m href="${esc(mail())}">Écrire l’e-mail</a>`}</div></form>`;
+  const f=dlg.querySelector('form'),x=f.querySelector('textarea'),er=f.querySelector('.ave'),ml=()=>{const a=f.querySelector('[data-m]');if(a)a.href=mail()};
+  x.oninput=()=>{text=x.value;ml()};f.onchange=e=>{if(e.target.name==='avk')kind=e.target.value};f.querySelector('[data-x]').onclick=shut;
+  f.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const b=f.querySelector('.avy');if(b.disabled||!signed)return;if(!text.trim()){er.textContent='Écris ton message d’abord.';x.focus();return}
+   b.disabled=true;b.textContent='Envoi…';er.textContent='';
+   try{const s=await user();if(!s)throw Error('session');const r=await wait(Promise.resolve(s.from('avis').insert({app:C.app,version:info.version||null,appareil:info.device||null,ecran:info.screen||null,genre:kind||'autre',texte:text.trim()})),15000);if(r.error)throw r.error;text='';kind='';if(dlg.contains(f))thanks()}
+   catch(z){if(!dlg.contains(f))return;b.disabled=false;b.textContent='Réessayer';er.innerHTML='L’envoi n’a pas marché. Ton texte est gardé : réessaie, ou <a data-m style="color:inherit">envoie-le par e-mail</a>.';ml()}};
+  };
+ const open=async()=>{if(dlg&&dlg.open)return;const at=screen();if(!dlg){dlg=document.createElement('dialog');dlg.className='asav';dlg.setAttribute('aria-label','Donner mon avis');['keydown','keyup','click','submit','change','input'].forEach(t=>dlg.addEventListener(t,e=>{if(t==='click'&&e.target===dlg)shut();e.stopPropagation()}));document.body.appendChild(dlg)}
+  dlg.innerHTML='<h2>Donner mon avis</h2><p>Un instant…</p>';dlg.showModal();
+  const[v,d,s]=await Promise.all([version(),device(),user()]);info={version:v,device:d,screen:at};if(dlg.open)form(!!s)};
+ const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
+ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-avis]');if(!b)return;e.preventDefault();open()});
+})();
+/*END-AS-AVIS*/</script>
 <script>window.AS_INSTALL={name:'AS Multi',key:'multi',bottom:84};
 /* AS Coaching · install banner shared by every AS app.
    Shows "Installer" where the browser allows it (Android, Chrome, Edge) and the steps on iPhone/iPad.
