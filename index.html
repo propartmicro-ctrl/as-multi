@@ -1027,7 +1027,7 @@ ASHR.ref0=ASHR.ref;ASHR.ref=()=>{const c=S.cfg||{};return c.lthr>0||c.fcmax>0?{l
 /* the strap records from the moment it is connected, for the session noted next */
 document.addEventListener('ashr',e=>{if(e.detail==='on'){if(!ASBIL.now())ASHR.rec()}else if(e.detail==='off')ASHR.stop()});
 const bilV=(s,d,on)=>ASBIL.view(d.b,{sport:s.sport,date:s.date,sec:(d.min||0)*60,b:d.b,on,ftp:s.sport==='bike'?+(S.cfg||{}).ftp||0:0});
-function bilUI(s){const d=s&&S.done[s.id],g=$('dlg');if(!d)return;g.innerHTML=`<h3 style="font-size:20px">${esc(s.t)}</h3><p class="why" style="margin-top:4px">${esc(fmtDay(s.date))} · ${fmtMin(d.min)}${!d.b&&d.hr?' · ♥ '+(+d.hr):''}</p>${bilV(s,d,b=>{d.b=b;d.at=Date.now();if(b.x.hr){d.hr=b.x.hr;d.hrm=b.x.hrm||d.hrm}save();render();bilUI(s);toast('Bilan complété avec ta montre')})}<div class="rw"><button class="b1 full" id="bx">Fermer</button></div>`;if(!g.open)g.showModal();g.scrollTop=0;$('bx').onclick=()=>g.close()}
+function bilUI(s){const d=s&&S.done[s.id],g=$('dlg');if(!d)return;g.innerHTML=`<h3 style="font-size:20px">${esc(s.t)}</h3><p class="why" style="margin-top:4px">${esc(fmtDay(s.date))} · ${fmtMin(d.min)}${!d.b&&d.hr?' · ♥ '+(+d.hr):''}</p>${bilV(s,d,b=>{d.b=b;d.at=Date.now();if(b.x.hr){d.hr=b.x.hr;d.hrm=b.x.hrm||d.hrm}save();render();bilUI(s);AS_USE('import');toast('Bilan complété avec ta montre')})}<div class="rw"><button class="b1 full" id="bx">Fermer</button></div>`;if(!g.open)g.showModal();g.scrollTop=0;$('bx').onclick=()=>g.close()}
 const hrCard=()=>`<div class="card">${ASHR.row('b2','Pour les séances que tu notes ici. AS Run et AS Bike ont leur propre connexion.')}</div>`;
 function render(){
  const tot=allEv().reduce((a,e)=>a+(+e.xp||0),0),lv=lvOf(tot);$('ring').innerHTML=ring(lv,30);$('lvT').textContent='Niv. '+lv;$('pill').setAttribute('aria-label','Niveau AS '+lv+', ouvrir AS Coaching');
@@ -1043,7 +1043,7 @@ function render(){
  if($('lks'))$('lks').onchange=e=>{S.cfg={...S.cfg,linkSwim:e.target.checked};save();render();toast(e.target.checked?'AS Swim suivra ce plan pour la natation':'AS Swim reprend son propre plan')};
  if($('lk'))$('lk').onchange=e=>{S.cfg={...S.cfg,linkRun:e.target.checked};save();render();toast(e.target.checked?'AS Run suivra ce plan pour la course':'AS Run reprend son propre plan')}}
 function bindAsk(){$('ask').onsubmit=e=>{e.preventDefault();const c=readAsk();if(typeof c==='string'){$('aerr').textContent=c;return}
- const go=()=>{const first=!S.cfg;S.cfg=c;VIEW='today';save();render();scrollTo(0,0);toast(first?'Ton plan est prêt : '+PLAN.length+' semaines jusqu’au jour J':'Plan recalculé')},f=feasible({...c,vma:S.runVma||0});
+ const go=()=>{const first=!S.cfg;AS_USE('plan');S.cfg=c;VIEW='today';save();render();scrollTo(0,0);toast(first?'Ton plan est prêt : '+PLAN.length+' semaines jusqu’au jour J':'Plan recalculé')},f=feasible({...c,vma:S.runVma||0});
  if(f.lv<2)return go();const g=$('dlg');g.innerHTML=feasBody(f)+'<div class="rw"><button class="b1 full" type="button" id="fe0">Changer mes réponses</button><button class="b2 full" type="button" id="fe1">Créer ce plan quand même</button></div>';g.showModal();g.scrollTop=0;$('fe0').onclick=()=>g.close();$('fe1').onclick=()=>{g.close();go()}};
  if($('cancel'))$('cancel').onclick=()=>{VIEW='set';render()}}
 const findS=id=>allSessions().find(s=>s.id===id);
@@ -1055,10 +1055,10 @@ function askDone(s){const live=s.sport==='swim'?null:ASBIL.now(),bil=live&&live.
  <label class="opt"><input type="radio" name="rpe" value="1"><span><b>Facile</b></span></label><label class="opt"><input type="radio" name="rpe" value="2" checked><span><b>Juste</b></span></label><label class="opt"><input type="radio" name="rpe" value="3"><span><b>Dur</b></span></label></div></fieldset>
  <div class="rw"><button class="b2" value="x">Annuler</button><button class="b1" value="ok" style="flex:1">Valider</button></div></form>`;
  dlg.showModal();$('df').onsubmit=e=>{if(e.submitter&&e.submitter.value!=='ok')return;const m=Math.max(5,Math.min(900,+$('dm').value||s.min)),rpe=+((dlg.querySelector('input[name=rpe]:checked')||{}).value||2),xp=xpOf(s,m,S.cfg);
-  const lv0=lvOf(allEv().reduce((a,e)=>a+(+e.xp||0),0));const h=swim?0:Math.round(+$('dh').value||0),hx=swim?0:Math.round(+$('dhm').value||0);S.done[s.id]={st:'ok',min:m,rpe,xp,...(h?{hr:h}:{}),...(h&&hx?{hrm:Math.max(h,hx)}:{}),...(bil?{b:bil}:{}),at:Date.now()};if(bil){ASHR.stop();if(ASHR.state()==='on')ASHR.rec()}save();render();
+  const lv0=lvOf(allEv().reduce((a,e)=>a+(+e.xp||0),0));const h=swim?0:Math.round(+$('dh').value||0),hx=swim?0:Math.round(+$('dhm').value||0);AS_USE('note');S.done[s.id]={st:'ok',min:m,rpe,xp,...(h?{hr:h}:{}),...(h&&hx?{hrm:Math.max(h,hx)}:{}),...(bil?{b:bil}:{}),at:Date.now()};if(bil){ASHR.stop();if(ASHR.state()==='on')ASHR.rec()}save();render();
   const lv1=lvOf(allEv().reduce((a,e)=>a+(+e.xp||0),0));toast(lv1>lv0?'Niveau AS '+lv1+' ! +'+xp+' XP':'+'+xp+' XP · bien joué');}}
 function askFinish(s){const dlg=$('dlg');dlg.innerHTML=`<form method="dialog" id="df"><h3 style="font-size:20px">Finisher !</h3><p class="why">Note ton temps final, il restera dans ton profil.</p><label class="f" style="margin-top:12px">Temps final<input id="tf" placeholder="10:29:00"></label><div class="rw"><button class="b2" value="x">Annuler</button><button class="b1" value="ok" style="flex:1">Valider</button></div></form>`;dlg.showModal();
- $('df').onsubmit=e=>{if(e.submitter&&e.submitter.value!=='ok')return;const xp=xpOf(s,0,S.cfg);S.done[s.id]={st:'ok',min:0,rpe:3,xp,at:Date.now(),time:$('tf').value.trim()};save();render();toast('Bravo ! +'+xp+' XP')}}
+ $('df').onsubmit=e=>{if(e.submitter&&e.submitter.value!=='ok')return;const xp=xpOf(s,0,S.cfg);AS_USE('note');S.done[s.id]={st:'ok',min:0,rpe:3,xp,at:Date.now(),time:$('tf').value.trim()};save();render();toast('Bravo ! +'+xp+' XP')}}
 function openS(s){const dlg=$('dlg');dlg.innerHTML=sesCard(s).replace('class="card"','class="card" style="padding:0;margin:0"')+'<div class="rw"><button class="b2 full" id="dx">Fermer</button></div>';dlg.showModal();$('dx').onclick=()=>dlg.close()}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.dataset.ask){VIEW='ask';render();scrollTo(0,0);return}
@@ -1067,7 +1067,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.v){VIEW=t.dataset.v;render();scrollTo(0,0);return}
  if(t.dataset.wk!==undefined){const p=$('wk'+t.dataset.wk),o=p.hidden;p.hidden=!o;t.setAttribute('aria-expanded',String(o));return}
  if(t.dataset.open){openS(findS(t.dataset.open));return}
- if(t.dataset.bil){bilUI(findS(t.dataset.bil));return}
+ if(t.dataset.bil){AS_USE('bilan');bilUI(findS(t.dataset.bil));return}
  if(t.dataset.zwo){dlZwo(findS(t.dataset.zwo));return}
  const id=t.dataset.ok||t.dataset.skip||t.dataset.undo||t.dataset.fin;if(!id)return;const s=findS(id);if(!s)return;
  if($('dlg').open)$('dlg').close();
@@ -1152,6 +1152,32 @@ window.AS_AVIS={app:'multi',name:'AS Multi',cache:'as-multi-',sb:()=>sb};
  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-avis]');if(!b)return;e.preventDefault();open()});
 })();
 /*END-AS-AVIS*/</script>
+<script>/*AS-USAGE*/
+window.AS_USAGE={app:'multi',sb:()=>sb};
+/* AS Coaching · usage count, shared by every AS app (same code everywhere: edit as-usage.js, then run patch_usage.py).
+   Usage: window.AS_USAGE={app, sb} before this code, then AS_USE('plan') where something happens. Openings are counted here.
+   Signed in only. Sends the app and the action, never their content. Nothing is written on the device.
+   The database (portal repo, supabase/usages.sql) adds up per day and answers false when the person refused. */
+(function(){
+ const C=window.AS_USAGE,Q=[];let who='',off='',busy=false,hid=0,box=null;
+ const flush=async()=>{if(busy||!Q.length||!box)return;busy=true;
+  try{const r=await box.auth.getSession(),u=r.data&&r.data.session&&r.data.session.user;
+   if(!u||u.id===off)Q.length=0;
+   while(Q.length){const a=Q[0],{data,error,status}=await box.rpc('usage_ajout',{p_app:C.app,p_action:a});
+    if(error&&(navigator.onLine===false||!status))break; /* no network: kept until it is back, or the page is closed */
+    if(error||data===false){off=u.id;Q.length=0}else if(Q[0]===a)Q.shift()}}
+  catch(e){}finally{busy=false}};
+ window.AS_USE=a=>{if(Q.length<40)Q.push(a);flush()};
+ const enter=u=>{if(u===who)return;Q.length=0;who=u;if(u)setTimeout(()=>AS_USE('ouvre'),0)};
+ /* some apps create their client a little later */
+ let n=0;const wait=()=>{box=C.sb&&C.sb()||null;if(!box){if(n++<60)setTimeout(wait,1000);return}
+  box.auth.onAuthStateChange((e,s)=>{enter(s&&s.user?s.user.id:'')})};
+ wait();
+ addEventListener('online',flush);
+ /* an installed app stays open for days: back after half an hour is a new opening */
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(hid&&Date.now()-hid>18e5&&who){hid=0;AS_USE('ouvre')}else flush()});
+})();
+/*END-AS-USAGE*/</script>
 <script>window.AS_INSTALL={name:'AS Multi',key:'multi',bottom:84};
 /* AS Coaching · install banner shared by every AS app.
    Shows "Installer" where the browser allows it (Android, Chrome, Edge) and the steps on iPhone/iPad.
